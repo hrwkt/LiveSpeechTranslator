@@ -1,0 +1,10 @@
+time
+numpy
+queue
+threading
+
+customtkinter
+RealtimeSTT
+deep_translator
+TTS
+sounddevice
