@@ -208,3 +208,4 @@ __marimo__/
 
 # Local speech recognition model
 /faster-whisper-medium/
+models/

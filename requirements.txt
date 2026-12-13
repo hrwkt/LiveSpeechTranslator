@@ -1,10 +1,12 @@
-time
-numpy
-queue
-threading
+fastapi>=0.115.0
+uvicorn>=0.32.0
+websockets>=13.0
+numpy>=1.26.0
+requests>=2.31.0
+faster-whisper>=1.1.0
+piper-tts>=1.2.0
+deep-translator>=1.11.4
 
-customtkinter
-RealtimeSTT
-deep_translator
-TTS
-sounddevice
+# Optional für Silero TTS (auf Servern ohne NVIDIA GPU unbedingt CPU-Wheel nutzen):
+# pip install --index-url https://download.pytorch.org/whl/cpu torch
+# pip install omegaconf scipy

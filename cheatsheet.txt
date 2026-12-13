@@ -1,3 +1,10 @@
-venv:
+venv (Linux):
+python3 -m venv .venv
+source .venv/bin/activate
+
+venv (Windows):
 python3.11 -m venv .venv
 .\.venv\Scripts\activate
+
+Start:
+python main.py
