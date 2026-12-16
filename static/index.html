@@ -86,18 +86,21 @@
       gap: 12px;
       align-items: end;
     }
-    .sub-grid {
-      margin-top: 12px;
-      display: grid;
-      grid-template-columns: 1.5fr 1fr auto;
+    .voice-test-group {
+      display: flex;
       gap: 12px;
       align-items: end;
     }
+    .voice-test-group > div {
+      flex: 1;
+      min-width: 0;
+    }
     @media (max-width: 820px) {
-      .controls-grid, .sub-grid, .transcripts {
+      .controls-grid {
         grid-template-columns: 1fr !important;
       }
       .swap-btn { justify-self: start; }
+      .grid-spacer { display: none; }
     }
 
     label {
@@ -197,32 +200,24 @@
     .text-test-row input { flex: 1; }
 
     .transcripts {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      flex: 1;
-    }
-    .log-panel {
-      display: flex;
-      flex-direction: column;
+      height: 55vh;
       min-height: 320px;
-      max-height: 55vh;
+      overflow-y: auto;
+    }
+    .log-row, .log-header {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+      overflow-wrap: anywhere;
     }
     .log-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
+      position: sticky;
+      top: 0;
+      background: var(--panel);
+      padding-bottom: 6px;
       font-weight: 700;
       font-size: 0.95rem;
-    }
-    .log-list {
-      flex: 1;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding-right: 4px;
     }
     .entry {
       background: var(--panel-2);
@@ -284,18 +279,19 @@
           <label for="targetLang">Output-Sprache (Übersetzung &amp; Audio)</label>
           <select id="targetLang"></select>
         </div>
-      </div>
 
-      <div class="sub-grid">
-        <div>
-          <label for="voiceSelect">Sprachausgabe-Stimme (TTS)</label>
-          <select id="voiceSelect"></select>
-        </div>
         <div>
           <label for="modelSelect">STT-Modell (Whisper CPU)</label>
           <select id="modelSelect"></select>
         </div>
-        <button id="testVoiceBtn" class="btn-secondary">🔊 Stimme testen</button>
+        <div class="grid-spacer" aria-hidden="true"></div>
+        <div class="voice-test-group">
+          <div>
+            <label for="voiceSelect">Sprachausgabe-Stimme (TTS)</label>
+            <select id="voiceSelect"></select>
+          </div>
+          <button id="testVoiceBtn" class="btn-secondary">🔊 Stimme testen</button>
+        </div>
       </div>
     </section>
 
@@ -303,7 +299,6 @@
     <section class="card">
       <div class="mic-bar">
         <button id="liveBtn" class="btn-success">▶ Live-Übersetzung starten</button>
-        <button id="pttBtn" class="btn-primary">🎤 Gedrückt halten (Push-to-Talk)</button>
         <input type="file" id="audioFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.webm" hidden />
         <button id="uploadAudioBtn" class="btn-secondary">📁 Audio/MP3 testen</button>
         <div class="meter-wrap">
@@ -318,6 +313,18 @@
 
       <div class="mic-options">
         <label><input type="checkbox" id="ttsEnabled" checked /> Sprachausgabe abspielen</label>
+        <div class="range-group">
+          <label for="ttsSpeed">Ausgabegeschwindigkeit:</label>
+          <select id="ttsSpeed">
+            <option value="0.6">60 %</option>
+            <option value="0.7">70 %</option>
+            <option value="0.8" selected>80 %</option>
+            <option value="0.9">90 %</option>
+            <option value="1">100 % (normal)</option>
+            <option value="1.1">110 %</option>
+            <option value="1.2">120 %</option>
+          </select>
+        </div>
         <label><input type="checkbox" id="echoMute" checked /> Mikro stumm während Ausgabe</label>
         <div class="range-group">
           <span>Empfindlichkeit:</span>
@@ -326,7 +333,7 @@
         </div>
         <div class="range-group">
           <span title="Eine Pause startet die Satzprüfung, beendet aber keinen Satz.">Satzprüfung nach Pause (ms):</span>
-          <input type="range" id="silenceMs" min="350" max="1500" step="50" value="700" />
+          <input type="range" id="silenceMs" min="350" max="2500" step="50" value="700" />
           <span id="silenceMsVal">700</span>
         </div>
       </div>
@@ -338,19 +345,12 @@
     </section>
 
     <!-- Live Transkript & Übersetzung -->
-    <section class="transcripts">
-      <div class="card log-panel">
-        <div class="log-header">
-          <span>🗣️ Erkannt (Original)</span>
-        </div>
-        <div id="sourceLog" class="log-list"></div>
+    <section class="card transcripts" tabindex="0" aria-label="Übersetzungsverlauf">
+      <div class="log-header">
+        <span>🗣️ Erkannt (Original)</span>
+        <span>🌍 Übersetzt (Zielsprache)</span>
       </div>
-      <div class="card log-panel">
-        <div class="log-header">
-          <span>🌍 Übersetzt (Zielsprache)</span>
-        </div>
-        <div id="targetLog" class="log-list"></div>
-      </div>
+      <div id="translationLog"></div>
     </section>
   </main>
 
@@ -382,7 +382,6 @@
       modelSelect: document.getElementById("modelSelect"),
       testVoiceBtn: document.getElementById("testVoiceBtn"),
       liveBtn: document.getElementById("liveBtn"),
-      pttBtn: document.getElementById("pttBtn"),
       audioFileInput: document.getElementById("audioFileInput"),
       uploadAudioBtn: document.getElementById("uploadAudioBtn"),
       clearBtn: document.getElementById("clearBtn"),
@@ -390,6 +389,7 @@
       vadStateText: document.getElementById("vadStateText"),
       meterFill: document.getElementById("meterFill"),
       ttsEnabled: document.getElementById("ttsEnabled"),
+      ttsSpeed: document.getElementById("ttsSpeed"),
       echoMute: document.getElementById("echoMute"),
       vadThreshold: document.getElementById("vadThreshold"),
       vadThresholdVal: document.getElementById("vadThresholdVal"),
@@ -397,8 +397,7 @@
       silenceMsVal: document.getElementById("silenceMsVal"),
       textTestForm: document.getElementById("textTestForm"),
       textTestInput: document.getElementById("textTestInput"),
-      sourceLog: document.getElementById("sourceLog"),
-      targetLog: document.getElementById("targetLog"),
+      translationLog: document.getElementById("translationLog"),
     };
 
     let appConfig = null;
@@ -417,7 +416,6 @@
     let audioCtx = null;
     let processorNode = null;
     let liveActive = false;
-    let pttActive = false;
 
     const PRE_ROLL_MAX = 6; // ~6 Frames (~0.35s)
     let preRollFrames = [];
@@ -531,6 +529,13 @@
       };
     }
 
+    function prependLogPair(sourceEl, targetEl) {
+      const row = document.createElement("div");
+      row.className = "log-row";
+      row.append(sourceEl, targetEl);
+      els.translationLog.prepend(row);
+    }
+
     function handleJsonMessage(msg) {
       if (msg.type === "status") {
         const labels = {
@@ -552,22 +557,19 @@
             <span>Erkannt: ${(msg.detected_lang || "?").toUpperCase()}</span>
             <span>STT: ${msg.stt_ms} ms</span>
           </div>`;
-        els.sourceLog.prepend(el);
-        entryMap.set(msg.id, { stt_ms: msg.stt_ms });
+        const targetEl = document.createElement("div");
+        targetEl.className = "entry";
+        prependLogPair(el, targetEl);
+        entryMap.set(msg.id, { stt_ms: msg.stt_ms, targetEl });
       } else if (msg.type === "translation") {
-        const el = document.createElement("div");
-        el.className = "entry";
-        const prev = entryMap.get(msg.id) || {};
+        const prev = entryMap.get(msg.id);
+        if (!prev) return;
         prev.translate_ms = msg.translate_ms;
-        prev.targetEl = el;
-        entryMap.set(msg.id, prev);
-
-        el.innerHTML = `<div>${escapeHtml(msg.text)}</div>
+        prev.targetEl.innerHTML = `<div>${escapeHtml(msg.text)}</div>
           <div class="entry-meta">
             <span>STT ${prev.stt_ms || 0}ms · Übersetzung ${msg.translate_ms}ms</span>
             <span class="audio-slot"></span>
           </div>`;
-        els.targetLog.prepend(el);
       } else if (msg.type === "audio_meta") {
         pendingAudioMeta = msg;
       }
@@ -605,8 +607,14 @@
       if (!isPlayingAudio) drainAudioQueue();
     }
 
-    function playBlobUrl(url) {
+    function createOutputAudio(url) {
       const audio = new Audio(url);
+      audio.playbackRate = Number(els.ttsSpeed.value);
+      return audio;
+    }
+
+    function playBlobUrl(url) {
+      const audio = createOutputAudio(url);
       audio.play().catch(() => {});
     }
 
@@ -619,7 +627,7 @@
         }
         const url = audioQueue.shift();
         await new Promise((resolve) => {
-          const audio = new Audio(url);
+          const audio = createOutputAudio(url);
           audio.onended = () => {
             nextAudioStart = performance.now() + SENTENCE_PAUSE_MS;
             resolve();
@@ -710,7 +718,7 @@
         processorNode = audioCtx.createScriptProcessor(2048, 1, 1);
 
         processorNode.onaudioprocess = (e) => {
-          if (!liveActive && !pttActive) return;
+          if (!liveActive) return;
 
           const input = e.inputBuffer.getChannelData(0);
           let sum = 0;
@@ -725,12 +733,6 @@
           }
 
           const pcm16 = downsampleTo16kInt16(input, audioCtx.sampleRate);
-
-          if (pttActive) {
-            speechChunks.push(pcm16);
-            els.vadStateText.textContent = "Aufnahme (Push-to-Talk)…";
-            return;
-          }
 
           // Auto-VAD im Live-Modus
           const threshold = Number(els.vadThreshold.value) / 1000.0;
@@ -786,7 +788,7 @@
     els.liveBtn.addEventListener("click", async () => {
       if (!liveActive) {
         const ok = await ensureMicStarted();
-        if (!ok || pttActive || liveActive) return;
+        if (!ok || liveActive) return;
         liveActive = true;
         isSpeaking = false;
         speechChunks = [];
@@ -808,29 +810,6 @@
         els.meterFill.style.width = "0%";
       }
     });
-
-    async function startPtt() {
-      if (liveActive || pttActive) return;
-      const ok = await ensureMicStarted();
-      if (!ok || liveActive || pttActive) return;
-      pttActive = true;
-      speechChunks = [];
-      els.micStatusText.textContent = "Push-to-Talk aktiv";
-    }
-    function stopPtt() {
-      if (!pttActive) return;
-      pttActive = false;
-      sendPcmChunks(speechChunks);
-      speechChunks = [];
-      els.micStatusText.textContent = "Mikrofon inaktiv";
-      els.vadStateText.textContent = "";
-      els.meterFill.style.width = "0%";
-    }
-    els.pttBtn.addEventListener("mousedown", startPtt);
-    els.pttBtn.addEventListener("mouseup", stopPtt);
-    els.pttBtn.addEventListener("mouseleave", stopPtt);
-    els.pttBtn.addEventListener("touchstart", (e) => { e.preventDefault(); startPtt(); });
-    els.pttBtn.addEventListener("touchend", stopPtt);
 
     els.sourceLang.addEventListener("change", sendConfig);
     els.targetLang.addEventListener("change", () => {
@@ -857,8 +836,7 @@
       els.silenceMsVal.textContent = els.silenceMs.value;
     });
     els.clearBtn.addEventListener("click", () => {
-      els.sourceLog.innerHTML = "";
-      els.targetLog.innerHTML = "";
+      els.translationLog.replaceChildren();
       entryMap.clear();
     });
 
@@ -911,7 +889,6 @@
         srcEl.className = "entry";
         srcEl.innerHTML = `<div>${escapeHtml(data.source_text)}</div>
           <div class="entry-meta"><span>Texteingabe</span><span>${els.sourceLang.value.toUpperCase()}</span></div>`;
-        els.sourceLog.prepend(srcEl);
 
         const dstEl = document.createElement("div");
         dstEl.className = "entry";
@@ -920,7 +897,7 @@
             <span>Trans ${data.translate_ms}ms · TTS ${data.tts_ms}ms</span>
             <span class="audio-slot"></span>
           </div>`;
-        els.targetLog.prepend(dstEl);
+        prependLogPair(srcEl, dstEl);
 
         if (data.audio_wav_base64) {
           const bin = atob(data.audio_wav_base64);
