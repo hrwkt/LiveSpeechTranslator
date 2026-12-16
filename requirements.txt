@@ -6,6 +6,7 @@ requests>=2.31.0
 faster-whisper>=1.1.0
 piper-tts>=1.2.0
 deep-translator>=1.11.4
+sounddevice>=0.5.0
 
 # Optional für Silero TTS (auf Servern ohne NVIDIA GPU unbedingt CPU-Wheel nutzen):
 # pip install --index-url https://download.pytorch.org/whl/cpu torch

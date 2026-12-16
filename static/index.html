@@ -96,11 +96,53 @@
       min-width: 0;
     }
     @media (max-width: 820px) {
-      .controls-grid {
+      .controls-grid, .audio-routing-grid, .device-channel-row {
         grid-template-columns: 1fr !important;
       }
       .swap-btn { justify-self: start; }
       .grid-spacer { display: none; }
+    }
+    .section-divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 14px 0;
+    }
+    .audio-routing-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .routing-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .routing-head {
+      display: flex;
+      gap: 10px;
+      align-items: end;
+    }
+    .routing-head > div {
+      flex: 1;
+      min-width: 0;
+    }
+    .device-channel-row {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 10px;
+      align-items: end;
+    }
+    .device-channel-row.hidden {
+      display: none;
+    }
+    .backend-hint {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .backend-hint.hidden {
+      display: none;
     }
 
     label {
@@ -293,6 +335,56 @@
           <button id="testVoiceBtn" class="btn-secondary">🔊 Stimme testen</button>
         </div>
       </div>
+
+      <hr class="section-divider" />
+
+      <div class="audio-routing-grid">
+        <div class="routing-box">
+          <div class="routing-head">
+            <div>
+              <label for="inputMode">Audio-Input (Mikrofon / Quelle)</label>
+              <select id="inputMode">
+                <option value="browser">Browser-Mikrofon</option>
+                <option value="server">Server-Audiogerät</option>
+              </select>
+            </div>
+          </div>
+          <div id="serverInputBox" class="device-channel-row hidden">
+            <div>
+              <label for="serverInputDevice">Server Input-Gerät</label>
+              <select id="serverInputDevice"></select>
+            </div>
+            <div>
+              <label for="serverInputChannel">Input-Kanal</label>
+              <select id="serverInputChannel"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="routing-box">
+          <div class="routing-head">
+            <div>
+              <label for="outputMode">Audio-Output (Wiedergabe)</label>
+              <select id="outputMode">
+                <option value="browser">Browser-Lautsprecher</option>
+                <option value="server">Server-Audiogerät</option>
+              </select>
+            </div>
+            <button id="refreshDevicesBtn" class="btn-secondary" title="Server-Audiogeräte neu erkennen">🔄 Geräte</button>
+          </div>
+          <div id="serverOutputBox" class="device-channel-row hidden">
+            <div>
+              <label for="serverOutputDevice">Server Output-Gerät</label>
+              <select id="serverOutputDevice"></select>
+            </div>
+            <div>
+              <label for="serverOutputChannel">Output-Kanal</label>
+              <select id="serverOutputChannel"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="audioBackendInfo" class="backend-hint hidden"></div>
     </section>
 
     <!-- Mikrofon & Steuerung -->
@@ -381,6 +473,16 @@
       voiceSelect: document.getElementById("voiceSelect"),
       modelSelect: document.getElementById("modelSelect"),
       testVoiceBtn: document.getElementById("testVoiceBtn"),
+      inputMode: document.getElementById("inputMode"),
+      outputMode: document.getElementById("outputMode"),
+      serverInputBox: document.getElementById("serverInputBox"),
+      serverOutputBox: document.getElementById("serverOutputBox"),
+      serverInputDevice: document.getElementById("serverInputDevice"),
+      serverInputChannel: document.getElementById("serverInputChannel"),
+      serverOutputDevice: document.getElementById("serverOutputDevice"),
+      serverOutputChannel: document.getElementById("serverOutputChannel"),
+      refreshDevicesBtn: document.getElementById("refreshDevicesBtn"),
+      audioBackendInfo: document.getElementById("audioBackendInfo"),
       liveBtn: document.getElementById("liveBtn"),
       audioFileInput: document.getElementById("audioFileInput"),
       uploadAudioBtn: document.getElementById("uploadAudioBtn"),
@@ -401,6 +503,7 @@
     };
 
     let appConfig = null;
+    let audioDevicesState = { backend: "none", inputs: [], outputs: [], error: null };
     let ws = null;
     let pendingAudioMeta = null;
     const entryMap = new Map();
@@ -416,6 +519,7 @@
     let audioCtx = null;
     let processorNode = null;
     let liveActive = false;
+    let activeInputMode = "browser";
 
     const PRE_ROLL_MAX = 6; // ~6 Frames (~0.35s)
     let preRollFrames = [];
@@ -459,17 +563,145 @@
       els.sourceLang.value = appConfig.defaults.source_lang;
       els.targetLang.value = appConfig.defaults.target_lang;
       els.modelSelect.value = appConfig.defaults.model_size;
+      els.inputMode.value = appConfig.defaults.input_mode || "browser";
+      els.outputMode.value = appConfig.defaults.output_mode || "browser";
 
       populateVoices(appConfig.defaults.voice_id);
+      applyAudioDevices(appConfig.audio_devices || { backend: "none", inputs: [], outputs: [] });
+      updateRoutingVisibility();
 
       const sileroTxt = appConfig.silero_available ? "Silero+Piper" : "Piper CPU";
       els.sysBadge.textContent = `Server: ${appConfig.cpu_count} CPUs · ${sileroTxt}`;
 
-      if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
-        showAlert("Hinweis: Browser erlauben Mikrofonzugriff auf Remote-Servern nur über HTTPS (oder über localhost). Text-Übersetzung und 'Stimme testen' funktionieren auch ohne HTTPS.");
-      }
+      updateHttpsHint();
 
       connectWebSocket();
+    }
+
+    function updateHttpsHint() {
+      if (
+        els.inputMode.value === "browser" &&
+        !window.isSecureContext &&
+        location.hostname !== "localhost" &&
+        location.hostname !== "127.0.0.1"
+      ) {
+        showAlert("Hinweis: Browser erlauben Mikrofonzugriff auf Remote-Servern nur über HTTPS (oder localhost). Alternativ kannst du auf 'Server-Audiogerät' umschalten.");
+      } else if (els.alertBox.textContent.startsWith("Hinweis: Browser erlauben")) {
+        showAlert("");
+      }
+    }
+
+    function populateChannels(selectEl, device, direction, preferredChannel = null) {
+      const prevVal = preferredChannel !== null ? String(preferredChannel) : selectEl.value;
+      selectEl.innerHTML = "";
+      if (!device) {
+        selectEl.add(new Option("Kanal 1", "1"));
+        return;
+      }
+      const chCount = Math.max(1, Number(device.channels) || 1);
+      const names = Array.isArray(device.channel_names) ? device.channel_names : [];
+
+      if (direction === "output" && chCount > 1) {
+        selectEl.add(new Option("Alle Kanäle (Mono → alle)", "0"));
+      }
+      for (let i = 1; i <= chCount; i++) {
+        const label = names[i - 1] || `Kanal ${i}`;
+        selectEl.add(new Option(label, String(i)));
+      }
+      if (direction === "input" && chCount > 1) {
+        selectEl.add(new Option("Alle Kanäle (Mix)", "0"));
+      }
+
+      const validVals = new Set([...selectEl.options].map((o) => o.value));
+      if (prevVal && validVals.has(prevVal)) {
+        selectEl.value = prevVal;
+      } else if (direction === "output") {
+        selectEl.value = chCount <= 2 && validVals.has("0") ? "0" : "1";
+      } else {
+        selectEl.value = "1";
+      }
+    }
+
+    function getSelectedDevice(direction) {
+      const list = direction === "input" ? audioDevicesState.inputs : audioDevicesState.outputs;
+      const sel = direction === "input" ? els.serverInputDevice : els.serverOutputDevice;
+      return list.find((d) => d.id === sel.value) || null;
+    }
+
+    function applyAudioDevices(devicesData) {
+      audioDevicesState = devicesData || { backend: "none", inputs: [], outputs: [] };
+      const prevIn = els.serverInputDevice.value;
+      const prevOut = els.serverOutputDevice.value;
+
+      els.serverInputDevice.innerHTML = "";
+      const inputs = audioDevicesState.inputs || [];
+      if (!inputs.length) {
+        els.serverInputDevice.add(new Option("Kein Server-Input gefunden", ""));
+      } else {
+        for (const d of inputs) {
+          const chTxt = d.channels === 1 ? "1 Ch" : `${d.channels} Ch`;
+          els.serverInputDevice.add(new Option(`${d.name} (${chTxt})`, d.id));
+        }
+        if (prevIn && inputs.some((d) => d.id === prevIn)) {
+          els.serverInputDevice.value = prevIn;
+        } else {
+          const defIn = inputs.find((d) => d.is_default) || inputs[0];
+          els.serverInputDevice.value = defIn.id;
+        }
+      }
+      populateChannels(els.serverInputChannel, getSelectedDevice("input"), "input");
+
+      els.serverOutputDevice.innerHTML = "";
+      const outputs = audioDevicesState.outputs || [];
+      if (!outputs.length) {
+        els.serverOutputDevice.add(new Option("Kein Server-Output gefunden", ""));
+      } else {
+        for (const d of outputs) {
+          const chTxt = d.channels === 1 ? "1 Ch" : `${d.channels} Ch`;
+          els.serverOutputDevice.add(new Option(`${d.name} (${chTxt})`, d.id));
+        }
+        if (prevOut && outputs.some((d) => d.id === prevOut)) {
+          els.serverOutputDevice.value = prevOut;
+        } else {
+          const defOut = outputs.find((d) => d.is_default) || outputs[0];
+          els.serverOutputDevice.value = defOut.id;
+        }
+      }
+      populateChannels(els.serverOutputChannel, getSelectedDevice("output"), "output");
+
+      const backend = audioDevicesState.backend || "none";
+      const hintParts = [`Server-Audio-Backend: ${backend}`, `${inputs.length} Input- / ${outputs.length} Output-Geräte`];
+      if (!audioDevicesState.sounddevice_installed) {
+        hintParts.push("Hinweis: 'sounddevice' nicht installiert (nutze System-Fallback)");
+      }
+      if (audioDevicesState.error) {
+        hintParts.push(`Fehler: ${audioDevicesState.error}`);
+      }
+      els.audioBackendInfo.textContent = hintParts.join(" · ");
+    }
+
+    function updateRoutingVisibility() {
+      const inServer = els.inputMode.value === "server";
+      const outServer = els.outputMode.value === "server";
+      els.serverInputBox.classList.toggle("hidden", !inServer);
+      els.serverOutputBox.classList.toggle("hidden", !outServer);
+      els.audioBackendInfo.classList.toggle("hidden", !inServer && !outServer);
+      updateHttpsHint();
+    }
+
+    async function refreshAudioDevices() {
+      els.refreshDevicesBtn.disabled = true;
+      try {
+        const res = await fetch("/api/audio-devices?refresh=true");
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        applyAudioDevices(data);
+        sendConfig();
+      } catch (err) {
+        showAlert("Audiogeräte konnten nicht aktualisiert werden: " + err.message);
+      } finally {
+        els.refreshDevicesBtn.disabled = false;
+      }
     }
 
     function populateVoices(preferredVoiceId = null) {
@@ -499,6 +731,16 @@
         voice_id: els.voiceSelect.value,
         model_size: els.modelSelect.value,
         tts_enabled: els.ttsEnabled.checked,
+        input_mode: els.inputMode.value,
+        output_mode: els.outputMode.value,
+        input_device: els.serverInputDevice.value || null,
+        input_channel: Number(els.serverInputChannel.value || 1),
+        output_device: els.serverOutputDevice.value || null,
+        output_channel: Number(els.serverOutputChannel.value || 0),
+        tts_speed: Number(els.ttsSpeed.value || 1.0),
+        echo_mute: els.echoMute.checked,
+        vad_threshold: Number(els.vadThreshold.value),
+        silence_ms: Number(els.silenceMs.value),
       }));
     }
 
@@ -511,7 +753,13 @@
         els.wsBadge.textContent = "Verbunden";
         els.wsBadge.className = "badge ok";
         sendConfig();
-        if (liveActive) sendAudioEvent("audio_start");
+        if (liveActive) {
+          if (activeInputMode === "server") {
+            ws.send(JSON.stringify({ type: "server_audio_start" }));
+          } else {
+            sendAudioEvent("audio_start");
+          }
+        }
       };
 
       ws.onclose = () => {
@@ -572,13 +820,55 @@
           </div>`;
       } else if (msg.type === "audio_meta") {
         pendingAudioMeta = msg;
+      } else if (msg.type === "server_mic_level") {
+        if (liveActive && activeInputMode === "server") {
+          els.meterFill.style.width = (msg.pct || 0) + "%";
+          els.vadStateText.textContent = msg.vad_state || "";
+        }
+      } else if (msg.type === "server_audio_stopped") {
+        if (liveActive && activeInputMode === "server") {
+          liveActive = false;
+          resetLiveUi();
+        }
       }
+    }
+
+    function bytesToBase64(uint8) {
+      let binary = "";
+      const chunk = 0x2000;
+      for (let i = 0; i < uint8.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, uint8.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    }
+
+    async function replayAudio(url, wavBytesUint8) {
+      if (els.outputMode.value === "server") {
+        try {
+          const res = await fetch("/api/server-play", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audio_wav_base64: bytesToBase64(wavBytesUint8),
+              output_device: els.serverOutputDevice.value || null,
+              output_channel: Number(els.serverOutputChannel.value || 0),
+              tts_speed: Number(els.ttsSpeed.value || 1.0),
+            }),
+          });
+          if (!res.ok) throw new Error(await res.text());
+        } catch (err) {
+          showAlert("Server-Wiedergabe fehlgeschlagen: " + err.message);
+        }
+        return;
+      }
+      playBlobUrl(url);
     }
 
     function handleBinaryAudio(arrayBuffer) {
       const meta = pendingAudioMeta;
       pendingAudioMeta = null;
-      const blob = new Blob([arrayBuffer], { type: "audio/wav" });
+      const wavBytes = new Uint8Array(arrayBuffer);
+      const blob = new Blob([wavBytes], { type: "audio/wav" });
       const url = URL.createObjectURL(blob);
 
       if (meta && entryMap.has(meta.id)) {
@@ -592,12 +882,12 @@
           const btn = document.createElement("button");
           btn.className = "btn-secondary mini-btn";
           btn.textContent = "▶ Replay";
-          btn.onclick = () => playBlobUrl(url);
+          btn.onclick = () => replayAudio(url, wavBytes);
           slot.appendChild(btn);
         }
       }
 
-      if (els.ttsEnabled.checked) {
+      if (els.ttsEnabled.checked && (!meta || meta.played_on !== "server") && els.outputMode.value === "browser") {
         enqueueAudio(url);
       }
     }
@@ -618,8 +908,15 @@
       audio.play().catch(() => {});
     }
 
+    function sendPlaybackState(playing) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "client_playback", playing }));
+      }
+    }
+
     async function drainAudioQueue() {
       isPlayingAudio = true;
+      sendPlaybackState(true);
       while (audioQueue.length > 0) {
         const pauseMs = nextAudioStart - performance.now();
         if (pauseMs > 0) {
@@ -637,6 +934,7 @@
         });
       }
       isPlayingAudio = false;
+      sendPlaybackState(false);
     }
 
     function downsampleTo16kInt16(float32, inputRate) {
@@ -718,7 +1016,7 @@
         processorNode = audioCtx.createScriptProcessor(2048, 1, 1);
 
         processorNode.onaudioprocess = (e) => {
-          if (!liveActive) return;
+          if (!liveActive || activeInputMode !== "browser") return;
 
           const input = e.inputBuffer.getChannelData(0);
           let sum = 0;
@@ -784,32 +1082,94 @@
       }
     }
 
+    function resetLiveUi() {
+      els.liveBtn.textContent = "▶ Live-Übersetzung starten";
+      els.liveBtn.className = "btn-success";
+      els.micStatusText.textContent = "Mikrofon inaktiv";
+      els.vadStateText.textContent = "";
+      els.meterFill.style.width = "0%";
+    }
+
+    function stopLiveTranslation() {
+      if (!liveActive) return;
+      liveActive = false;
+      if (activeInputMode === "server") {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "server_audio_stop" }));
+        }
+      } else {
+        sendPcmChunks(speechChunks);
+        sendAudioEvent("audio_end");
+      }
+      isSpeaking = false;
+      speechChunks = [];
+      resetLiveUi();
+    }
+
     // Event Listener
     els.liveBtn.addEventListener("click", async () => {
       if (!liveActive) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          showAlert("WebSocket ist nicht verbunden.");
+          return;
+        }
+        const mode = els.inputMode.value;
+        if (mode === "server") {
+          if (!els.serverInputDevice.value) {
+            showAlert("Kein Server-Input-Gerät verfügbar.");
+            return;
+          }
+          showAlert("");
+          activeInputMode = "server";
+          liveActive = true;
+          sendConfig();
+          ws.send(JSON.stringify({ type: "server_audio_start" }));
+          els.liveBtn.textContent = "⏹ Live-Übersetzung stoppen";
+          els.liveBtn.className = "btn-danger";
+          els.micStatusText.textContent = "Server-Audio aktiv";
+          els.vadStateText.textContent = "Warte auf Sprache…";
+          return;
+        }
+
         const ok = await ensureMicStarted();
         if (!ok || liveActive) return;
+        activeInputMode = "browser";
         liveActive = true;
         isSpeaking = false;
         speechChunks = [];
         preRollFrames = [];
+        sendConfig();
         sendAudioEvent("audio_start");
         els.liveBtn.textContent = "⏹ Live-Übersetzung stoppen";
         els.liveBtn.className = "btn-danger";
         els.micStatusText.textContent = "Live-Mikrofon aktiv";
       } else {
-        liveActive = false;
-        sendPcmChunks(speechChunks);
-        sendAudioEvent("audio_end");
-        isSpeaking = false;
-        speechChunks = [];
-        els.liveBtn.textContent = "▶ Live-Übersetzung starten";
-        els.liveBtn.className = "btn-success";
-        els.micStatusText.textContent = "Mikrofon inaktiv";
-        els.vadStateText.textContent = "";
-        els.meterFill.style.width = "0%";
+        stopLiveTranslation();
       }
     });
+
+    els.inputMode.addEventListener("change", () => {
+      if (liveActive && activeInputMode !== els.inputMode.value) {
+        stopLiveTranslation();
+      }
+      updateRoutingVisibility();
+      sendConfig();
+    });
+    els.outputMode.addEventListener("change", () => {
+      updateRoutingVisibility();
+      sendConfig();
+    });
+    els.serverInputDevice.addEventListener("change", () => {
+      populateChannels(els.serverInputChannel, getSelectedDevice("input"), "input");
+      sendConfig();
+    });
+    els.serverInputChannel.addEventListener("change", sendConfig);
+    els.serverOutputDevice.addEventListener("change", () => {
+      populateChannels(els.serverOutputChannel, getSelectedDevice("output"), "output");
+      sendConfig();
+    });
+    els.serverOutputChannel.addEventListener("change", sendConfig);
+    els.refreshDevicesBtn.addEventListener("click", refreshAudioDevices);
 
     els.sourceLang.addEventListener("change", sendConfig);
     els.targetLang.addEventListener("change", () => {
@@ -819,6 +1179,8 @@
     els.voiceSelect.addEventListener("change", sendConfig);
     els.modelSelect.addEventListener("change", sendConfig);
     els.ttsEnabled.addEventListener("change", sendConfig);
+    els.ttsSpeed.addEventListener("change", sendConfig);
+    els.echoMute.addEventListener("change", sendConfig);
 
     els.swapBtn.addEventListener("click", () => {
       const oldSrc = els.sourceLang.value;
@@ -832,9 +1194,11 @@
     els.vadThreshold.addEventListener("input", () => {
       els.vadThresholdVal.textContent = els.vadThreshold.value;
     });
+    els.vadThreshold.addEventListener("change", sendConfig);
     els.silenceMs.addEventListener("input", () => {
       els.silenceMsVal.textContent = els.silenceMs.value;
     });
+    els.silenceMs.addEventListener("change", sendConfig);
     els.clearBtn.addEventListener("click", () => {
       els.translationLog.replaceChildren();
       entryMap.clear();
@@ -844,18 +1208,29 @@
       const lang = els.targetLang.value;
       const voiceId = els.voiceSelect.value;
       const text = SAMPLE_TEST_TEXTS[lang] || "Test.";
+      const outMode = els.outputMode.value;
       els.testVoiceBtn.disabled = true;
       setStateBadge("Lade/Synthetisiere Stimme…", "live");
       try {
         const res = await fetch("/api/tts-test", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, voice_id: voiceId, lang }),
+          body: JSON.stringify({
+            text,
+            voice_id: voiceId,
+            lang,
+            output_mode: outMode,
+            output_device: els.serverOutputDevice.value || null,
+            output_channel: Number(els.serverOutputChannel.value || 0),
+            tts_speed: Number(els.ttsSpeed.value || 1.0),
+          }),
         });
         if (!res.ok) throw new Error(await res.text());
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        enqueueAudio(url);
+        if (outMode !== "server") {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          enqueueAudio(url);
+        }
         setStateBadge("Bereit");
       } catch (err) {
         showAlert("Stimmtest fehlgeschlagen: " + err.message);
@@ -869,6 +1244,7 @@
       e.preventDefault();
       const text = els.textTestInput.value.trim();
       if (!text) return;
+      const outMode = els.outputMode.value;
       setStateBadge("Übersetze Text…", "live");
       try {
         const res = await fetch("/api/translate-text", {
@@ -880,6 +1256,10 @@
             target_lang: els.targetLang.value,
             voice_id: els.voiceSelect.value,
             tts_enabled: els.ttsEnabled.checked,
+            output_mode: outMode,
+            output_device: els.serverOutputDevice.value || null,
+            output_channel: Number(els.serverOutputChannel.value || 0),
+            tts_speed: Number(els.ttsSpeed.value || 1.0),
           }),
         });
         if (!res.ok) throw new Error(await res.text());
@@ -907,9 +1287,11 @@
           const btn = document.createElement("button");
           btn.className = "btn-secondary mini-btn";
           btn.textContent = "▶ Replay";
-          btn.onclick = () => playBlobUrl(url);
+          btn.onclick = () => replayAudio(url, bytes);
           dstEl.querySelector(".audio-slot").appendChild(btn);
-          enqueueAudio(url);
+          if (data.played_on !== "server" && outMode === "browser") {
+            enqueueAudio(url);
+          }
         }
         els.textTestInput.value = "";
         setStateBadge("Bereit");
