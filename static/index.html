@@ -154,11 +154,13 @@
     }
     select, input[type="text"], button {
       font: inherit;
+      line-height: 1.25;
       color: var(--text);
       background: var(--panel-2);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 9px 12px;
+      min-height: 40px;
     }
     select, input[type="text"] {
       width: 100%;
@@ -168,6 +170,10 @@
       outline-offset: 1px;
     }
     button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       cursor: pointer;
       font-weight: 600;
       transition: opacity 0.15s, transform 0.05s, background 0.15s;
@@ -278,6 +284,7 @@
       gap: 8px;
     }
     .mini-btn {
+      min-height: 0;
       padding: 3px 8px;
       font-size: 0.75rem;
       border-radius: 6px;
@@ -400,6 +407,7 @@
           </div>
           <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
         </div>
+        <button id="stopAudioBtn" class="btn-secondary">⏹ Ausgabe abbrechen</button>
         <button id="clearBtn" class="btn-secondary">Verlauf leeren</button>
       </div>
 
@@ -486,6 +494,7 @@
       liveBtn: document.getElementById("liveBtn"),
       audioFileInput: document.getElementById("audioFileInput"),
       uploadAudioBtn: document.getElementById("uploadAudioBtn"),
+      stopAudioBtn: document.getElementById("stopAudioBtn"),
       clearBtn: document.getElementById("clearBtn"),
       micStatusText: document.getElementById("micStatusText"),
       vadStateText: document.getElementById("vadStateText"),
@@ -511,6 +520,10 @@
     // Audio-Wiedergabe-Queue
     const SENTENCE_PAUSE_MS = 250;
     const audioQueue = [];
+    const activeAudios = new Set();
+    let audioQueueEpoch = 0;
+    let audioPauseTimer = null;
+    let audioPauseResolve = null;
     let isPlayingAudio = false;
     let nextAudioStart = 0;
 
@@ -905,7 +918,11 @@
 
     function playBlobUrl(url) {
       const audio = createOutputAudio(url);
-      audio.play().catch(() => {});
+      activeAudios.add(audio);
+      const cleanup = () => activeAudios.delete(audio);
+      audio.addEventListener("ended", cleanup, { once: true });
+      audio.addEventListener("error", cleanup, { once: true });
+      audio.play().catch(cleanup);
     }
 
     function sendPlaybackState(playing) {
@@ -915,26 +932,76 @@
     }
 
     async function drainAudioQueue() {
+      const epoch = audioQueueEpoch;
       isPlayingAudio = true;
       sendPlaybackState(true);
-      while (audioQueue.length > 0) {
+      while (audioQueue.length > 0 && epoch === audioQueueEpoch) {
         const pauseMs = nextAudioStart - performance.now();
         if (pauseMs > 0) {
-          await new Promise((resolve) => setTimeout(resolve, Math.ceil(pauseMs)));
+          await new Promise((resolve) => {
+            audioPauseResolve = resolve;
+            audioPauseTimer = setTimeout(() => {
+              audioPauseTimer = null;
+              audioPauseResolve = null;
+              resolve();
+            }, Math.ceil(pauseMs));
+          });
         }
+        if (epoch !== audioQueueEpoch || audioQueue.length === 0) break;
         const url = audioQueue.shift();
         await new Promise((resolve) => {
           const audio = createOutputAudio(url);
-          audio.onended = () => {
-            nextAudioStart = performance.now() + SENTENCE_PAUSE_MS;
+          let done = false;
+          const finish = (updateNext) => {
+            if (done) return;
+            done = true;
+            activeAudios.delete(audio);
+            if (updateNext) nextAudioStart = performance.now() + SENTENCE_PAUSE_MS;
             resolve();
           };
-          audio.onerror = resolve;
-          audio.play().catch(resolve);
+          audio._abortFinish = () => finish(false);
+          activeAudios.add(audio);
+          audio.onended = () => finish(true);
+          audio.onerror = () => finish(false);
+          audio.play().catch(() => finish(false));
         });
       }
       isPlayingAudio = false;
       sendPlaybackState(false);
+    }
+
+    async function stopAllAudioPlayback() {
+      audioQueueEpoch++;
+      audioQueue.length = 0;
+      nextAudioStart = 0;
+      if (audioPauseTimer) {
+        clearTimeout(audioPauseTimer);
+        audioPauseTimer = null;
+      }
+      if (audioPauseResolve) {
+        const r = audioPauseResolve;
+        audioPauseResolve = null;
+        r();
+      }
+      for (const audio of [...activeAudios]) {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch (_) {}
+        if (audio._abortFinish) {
+          audio._abortFinish();
+        } else {
+          activeAudios.delete(audio);
+        }
+      }
+      isPlayingAudio = false;
+      sendPlaybackState(false);
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "stop_playback" }));
+      } else {
+        fetch("/api/stop-playback", { method: "POST" }).catch(() => {});
+      }
     }
 
     function downsampleTo16kInt16(float32, inputRate) {
@@ -1199,6 +1266,7 @@
       els.silenceMsVal.textContent = els.silenceMs.value;
     });
     els.silenceMs.addEventListener("change", sendConfig);
+    els.stopAudioBtn.addEventListener("click", stopAllAudioPlayback);
     els.clearBtn.addEventListener("click", () => {
       els.translationLog.replaceChildren();
       entryMap.clear();

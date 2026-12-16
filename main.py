@@ -199,6 +199,12 @@ async def api_server_play(req: ServerPlayRequest):
     return {"ok": True}
 
 
+@app.post("/api/stop-playback")
+async def api_stop_playback():
+    server_player.stop_all()
+    return {"ok": True}
+
+
 @app.websocket("/ws/translate")
 async def ws_translate(websocket: WebSocket):
     await websocket.accept()
@@ -595,6 +601,10 @@ async def ws_translate(websocket: WebSocket):
 
                 if kind == "server_audio_stop":
                     await stop_server_capture(flush=True)
+                    continue
+
+                if kind == "stop_playback":
+                    server_player.stop_all()
                     continue
 
                 if kind == "audio_start":
