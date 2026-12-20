@@ -237,7 +237,9 @@ async def ws_translate(websocket: WebSocket):
     server_pcm_buffer = bytearray()
     server_buf_lock = threading.Lock()
     capture_queue: asyncio.Queue[tuple] = asyncio.Queue()
+    capture_check_queue: asyncio.Queue[bool | None] = asyncio.Queue(maxsize=1)
     capture_worker_task: asyncio.Task | None = None
+    capture_check_task: asyncio.Task | None = None
 
     vad_state = {
         "pre_roll": deque(maxlen=6),
@@ -246,7 +248,6 @@ async def ws_translate(websocket: WebSocket):
         "last_sentence_check": 0.0,
         "last_level_emit": 0.0,
         "last_vad_label": "",
-        "stt_busy": False,
     }
 
     async def safe_send_json(payload: dict) -> None:
@@ -375,9 +376,22 @@ async def ws_translate(websocket: WebSocket):
 
             await safe_send_json({"type": "status", "state": "idle", "id": req_id})
 
+    def queue_capture_event(ev: tuple) -> None:
+        if capture is None:
+            return
+        if ev[0] == "check":
+            _, allow_final = ev
+            # Die nächste Prüfung nutzt den aktuellen Puffer. Eine vorgemerkte
+            # Sprechpause hat Vorrang vor einer periodischen Prüfung.
+            if capture_check_queue.full():
+                allow_final = capture_check_queue.get_nowait() or allow_final
+            capture_check_queue.put_nowait(allow_final)
+        else:
+            capture_queue.put_nowait(ev)
+
     def push_capture_event(ev: tuple) -> None:
         try:
-            loop.call_soon_threadsafe(capture_queue.put_nowait, ev)
+            loop.call_soon_threadsafe(queue_capture_event, ev)
         except RuntimeError:
             pass
 
@@ -411,9 +425,8 @@ async def ws_translate(websocket: WebSocket):
             vad_state["last_voice_time"] = now
             vad_label = "Sprache erkannt…"
 
-            if (now - vad_state["last_sentence_check"] >= 4.0) and not vad_state["stt_busy"]:
+            if now - vad_state["last_sentence_check"] >= 4.0:
                 vad_state["last_sentence_check"] = now
-                vad_state["stt_busy"] = True
                 push_capture_event(("check", False))
         else:
             vad_state["pre_roll"].append(pcm16)
@@ -424,7 +437,6 @@ async def ws_translate(websocket: WebSocket):
                     vad_state["is_speaking"] = False
                     vad_state["last_sentence_check"] = now
                     vad_label = "Satzende wird geprüft…"
-                    vad_state["stt_busy"] = True
                     push_capture_event(("check", True))
                 else:
                     vad_label = "Sprache erkannt…"
@@ -438,8 +450,6 @@ async def ws_translate(websocket: WebSocket):
         while True:
             ev = await capture_queue.get()
             kind = ev[0]
-            if kind == "stop":
-                break
             if kind == "level":
                 _, pct, vad_label = ev
                 try:
@@ -456,22 +466,20 @@ async def ws_translate(websocket: WebSocket):
                     )
                 except Exception:
                     pass
-            elif kind == "check":
-                _, allow_final = ev
-                try:
-                    with server_buf_lock:
-                        pcm_bytes = bytes(server_pcm_buffer)
-                        snap_len = len(pcm_bytes)
-                    if pcm_bytes:
-                        await process_pcm(
-                            pcm_bytes,
-                            streaming_check=True,
-                            allow_final=allow_final,
-                            snapshot_len=snap_len,
-                            is_server_buf=True,
-                        )
-                finally:
-                    vad_state["stt_busy"] = False
+
+    async def server_sentence_worker() -> None:
+        # Satzprüfung, Übersetzung und TTS blockieren die Pegelmeldungen nicht.
+        while (allow_final := await capture_check_queue.get()) is not None:
+            with server_buf_lock:
+                pcm_bytes = bytes(server_pcm_buffer)
+            if pcm_bytes:
+                await process_pcm(
+                    pcm_bytes,
+                    streaming_check=True,
+                    allow_final=allow_final,
+                    snapshot_len=len(pcm_bytes),
+                    is_server_buf=True,
+                )
 
     def reset_server_vad() -> None:
         vad_state["pre_roll"].clear()
@@ -480,21 +488,15 @@ async def ws_translate(websocket: WebSocket):
         vad_state["last_sentence_check"] = 0.0
         vad_state["last_level_emit"] = 0.0
         vad_state["last_vad_label"] = ""
-        vad_state["stt_busy"] = False
         with server_buf_lock:
             server_pcm_buffer.clear()
 
     async def start_server_capture() -> None:
-        nonlocal capture, capture_worker_task
+        nonlocal capture, capture_worker_task, capture_check_task
         await stop_server_capture(flush=False)
         reset_server_vad()
-        while not capture_queue.empty():
-            try:
-                capture_queue.get_nowait()
-            except asyncio.QueueEmpty:
-                break
-
         capture_worker_task = asyncio.create_task(server_capture_worker())
+        capture_check_task = asyncio.create_task(server_sentence_worker())
         try:
             capture = await asyncio.to_thread(
                 ServerAudioCapture,
@@ -512,19 +514,32 @@ async def ws_translate(websocket: WebSocket):
             await safe_send_json({"type": "server_audio_stopped"})
 
     async def stop_server_capture(flush: bool = True) -> None:
-        nonlocal capture, capture_worker_task
+        nonlocal capture, capture_worker_task, capture_check_task
         if capture is not None:
             cap = capture
             capture = None
             await asyncio.to_thread(cap.stop)
+
+        tasks = []
         if capture_worker_task is not None:
-            task = capture_worker_task
+            capture_worker_task.cancel()
+            tasks.append(capture_worker_task)
             capture_worker_task = None
-            await capture_queue.put(("stop",))
-            try:
-                await task
-            except Exception:
-                pass
+        while not capture_queue.empty():
+            capture_queue.get_nowait()
+
+        if not capture_check_queue.empty():
+            capture_check_queue.get_nowait()
+        if capture_check_task is not None:
+            if flush and not capture_check_task.done():
+                # Laufende Prüfung abschließen; der Restpuffer wird unten geprüft.
+                capture_check_queue.put_nowait(None)
+            else:
+                capture_check_task.cancel()
+            tasks.append(capture_check_task)
+            capture_check_task = None
+        await asyncio.gather(*tasks, return_exceptions=True)
+
         if flush:
             with server_buf_lock:
                 pcm_bytes = bytes(server_pcm_buffer)

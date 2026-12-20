@@ -1,6 +1,11 @@
+import asyncio
 import json
+import threading
+import time
 import unittest
 from unittest.mock import patch
+
+import numpy as np
 
 from main import ws_translate
 from sentences import completed_sentences
@@ -27,6 +32,30 @@ class FakeWebSocket:
 
     async def send_json(self, message):
         self.sent.append(message)
+
+
+class InteractiveWebSocket(FakeWebSocket):
+    def __init__(self):
+        super().__init__([])
+        self.incoming = asyncio.Queue()
+        self.outgoing = asyncio.Queue()
+
+    async def receive(self):
+        return await self.incoming.get()
+
+    async def send_json(self, message):
+        await super().send_json(message)
+        self.outgoing.put_nowait(message)
+
+    async def send_bytes(self, data):
+        pass
+
+    async def wait_for(self, **fields):
+        async with asyncio.timeout(2):
+            while True:
+                message = await self.outgoing.get()
+                if all(message.get(key) == value for key, value in fields.items()):
+                    return message
 
 
 class SentenceTests(unittest.TestCase):
@@ -98,3 +127,68 @@ class AudioStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([msg["text"] for msg in ws.sent if msg["type"] == "transcript"], [
             "Der lange Satz endet hier.",
         ])
+
+    async def test_server_meter_and_next_sentence_during_slow_tts(self):
+        ws = InteractiveWebSocket()
+        ws.incoming.put_nowait(control("config", input_mode="server", output_mode="server"))
+        ws.incoming.put_nowait(control("server_audio_start"))
+        started = asyncio.Event()
+        release_tts = threading.Event()
+
+        def synthesize(text, voice_id):
+            if text == "Erster Satz.":
+                release_tts.wait()
+            return b"wav", 16000, voice_id
+
+        with (
+            patch("main.ServerAudioCapture") as capture,
+            patch("main.server_player") as player,
+            patch("main.time", wraps=time) as clock,
+            patch("main.transcribe_pcm16", side_effect=[
+                ([("Erster Satz.", 0.04)], "de"),
+                ([("Zweiter Satz.", 0.12)], "de"),
+                ([("Dritter Satz.", 0.04)], "de"),
+            ]),
+            patch("main.translate_text", side_effect=lambda text, *_: text),
+            patch("main.synthesize_wav", side_effect=synthesize),
+        ):
+            player.is_playing = False
+            capture.return_value.start.side_effect = started.set
+            task = asyncio.create_task(ws_translate(ws))
+            try:
+                await asyncio.wait_for(started.wait(), 2)
+                on_block = capture.call_args.args[2]
+
+                async def feed(at, level):
+                    clock.monotonic.return_value = at
+                    await asyncio.to_thread(on_block, np.full(640, level, dtype=np.float32))
+
+                await feed(1.0, 0.05)
+                await feed(2.0, 0)
+                await ws.wait_for(type="status", state="tts")
+
+                # A second utterance starts and ends while the first TTS call is blocked.
+                await feed(3.0, 0.1)
+                await ws.wait_for(type="server_mic_level", pct=50)
+                await feed(4.0, 0)
+                await ws.wait_for(type="server_mic_level", vad_state="Satzende wird geprüft…", pct=0)
+                release_tts.set()
+                await ws.wait_for(type="transcript", text="Zweiter Satz.")
+                await ws.wait_for(type="status", state="idle")
+
+                player.is_playing = True
+                await feed(5.0, 0.12)
+                await ws.wait_for(type="server_mic_level", pct=60, vad_state="Pausiert (Ausgabe läuft)")
+                player.is_playing = False
+                await feed(6.0, 0.15)
+                await ws.wait_for(type="server_mic_level", pct=75, vad_state="Sprache erkannt…")
+
+                ws.incoming.put_nowait(control("server_audio_stop"))
+                await ws.wait_for(type="transcript", text="Dritter Satz.")
+                await ws.wait_for(type="status", state="idle")
+                self.assertEqual(player.enqueue.call_count, 3)
+                capture.return_value.stop.assert_called_once()
+            finally:
+                release_tts.set()
+                ws.incoming.put_nowait({"type": "websocket.disconnect"})
+                await asyncio.wait_for(task, 2)
