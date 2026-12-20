@@ -1,5 +1,7 @@
 import asyncio
 import json
+from pathlib import Path
+import tempfile
 import threading
 import time
 import unittest
@@ -9,6 +11,8 @@ import numpy as np
 
 from main import ws_translate
 from sentences import completed_sentences
+from settings import SettingsStore
+from stt import STT_CONTEXT_DEFAULT
 
 
 def control(kind, **fields):
@@ -78,6 +82,16 @@ class SentenceTests(unittest.TestCase):
 
 
 class AudioStreamTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.settings_directory = tempfile.TemporaryDirectory()
+        settings = SettingsStore(Path(self.settings_directory.name) / "settings.json")
+        self.settings_patch = patch("main.settings_store", settings)
+        self.settings_patch.start()
+
+    def tearDown(self):
+        self.settings_patch.stop()
+        self.settings_directory.cleanup()
+
     async def test_live_checks_keep_unfinished_audio_and_emit_sentences_once(self):
         first = b"\x01\x00" * 16000
         second = b"\x02\x00" * 16000
@@ -96,7 +110,7 @@ class AudioStreamTests(unittest.IsolatedAsyncioTestCase):
             ([("Das ist der erste Satz.", 2.0)], "de"),
             ([("Das ist der erste Satz.", 2.0), (" Der zweite", 3.0)], "de"),
             ([("Der zweite folgt.", 2.0)], "de"),
-        ]) as stt, patch("main.translate_text", side_effect=lambda text, *_: text):
+        ]) as stt, patch("main.translate_text", side_effect=lambda text, *_, **__: text):
             await ws_translate(ws)
 
         self.assertEqual([call.args[0] for call in stt.call_args_list], [
@@ -123,7 +137,7 @@ class AudioStreamTests(unittest.IsolatedAsyncioTestCase):
         )) as stt, patch("main.translate_text", return_value="Übersetzung"):
             await ws_translate(ws)
 
-        stt.assert_called_once_with(block + tail, "de", "tiny")
+        stt.assert_called_once_with(block + tail, "de", "small", context=STT_CONTEXT_DEFAULT)
         self.assertEqual([msg["text"] for msg in ws.sent if msg["type"] == "transcript"], [
             "Der lange Satz endet hier.",
         ])
@@ -149,7 +163,7 @@ class AudioStreamTests(unittest.IsolatedAsyncioTestCase):
                 ([("Zweiter Satz.", 0.12)], "de"),
                 ([("Dritter Satz.", 0.04)], "de"),
             ]),
-            patch("main.translate_text", side_effect=lambda text, *_: text),
+            patch("main.translate_text", side_effect=lambda text, *_, **__: text),
             patch("main.synthesize_wav", side_effect=synthesize),
         ):
             player.is_playing = False

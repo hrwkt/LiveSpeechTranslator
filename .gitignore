@@ -209,3 +209,7 @@ __marimo__/
 # Local speech recognition model
 /faster-whisper-medium/
 models/
+
+# Gespeicherte Anwendungseinstellungen
+/data/settings.json
+/data/.settings.json.*.tmp

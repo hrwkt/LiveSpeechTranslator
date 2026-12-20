@@ -5,18 +5,21 @@ import threading
 import numpy as np
 from faster_whisper import WhisperModel
 
-from languages import LANGUAGES
+from languages import DEFAULT_WHISPER_MODEL, SOURCE_LANGUAGE, WHISPER_MODEL_IDS
 
 _MODEL_LOCK = threading.Lock()
 _MODELS: dict[str, WhisperModel] = {}
-
-ALLOWED_MODELS = {"tiny", "base", "small"}
 CPU_THREADS = min(max(os.cpu_count() or 4, 1), 8)
+MAX_STT_CONTEXT_CHARS = 240
+STT_CONTEXT_DEFAULT = (
+    "Bibel, Jesus Christus, Heiliger Geist, Evangelium, Mose, Psalmen, "
+    "Korinther, Thessalonicher, Offenbarung"
+)
 
 
-def get_whisper_model(model_size: str = "tiny") -> WhisperModel:
-    if model_size not in ALLOWED_MODELS:
-        model_size = "tiny"
+def get_whisper_model(model_size: str = DEFAULT_WHISPER_MODEL) -> WhisperModel:
+    if model_size not in WHISPER_MODEL_IDS:
+        model_size = DEFAULT_WHISPER_MODEL
 
     with _MODEL_LOCK:
         if model_size not in _MODELS:
@@ -33,10 +36,16 @@ def get_whisper_model(model_size: str = "tiny") -> WhisperModel:
 
 def transcribe_pcm16(
     pcm_bytes: bytes,
-    language: str = "de",
-    model_size: str = "tiny",
+    language: str = SOURCE_LANGUAGE,
+    model_size: str = DEFAULT_WHISPER_MODEL,
+    *,
+    context: str = STT_CONTEXT_DEFAULT,
 ) -> tuple[list[tuple[str, float]], str]:
-    """Transkribiert 16-kHz-Mono-PCM16 und liefert Wörter mit Endzeit."""
+    """Transkribiert deutsches 16-kHz-Mono-PCM16 und liefert Wörter mit Endzeit.
+
+    Der Sprachparameter bleibt für bestehende Aufrufer erhalten; Whisper nutzt
+    immer Deutsch. Ein leerer Kontext schaltet Hotwords ab.
+    """
     if len(pcm_bytes) < 6400:  # < 0.2s bei 16kHz int16
         return [], ""
 
@@ -45,20 +54,19 @@ def transcribe_pcm16(
     if rms < 0.004:
         return [], ""
 
-    lang_code = None
-    if language and language != "auto" and language in LANGUAGES:
-        lang_code = LANGUAGES[language]["whisper"]
-
+    # Hotwords erhöhen die Chance auf Fachbegriffe, ohne einen Text vorzugeben.
+    hotwords = context.strip()[:MAX_STT_CONTEXT_CHARS].rstrip() or None
     model = get_whisper_model(model_size)
-    segments, info = model.transcribe(
+    segments, _ = model.transcribe(
         audio,
-        language=lang_code,
-        beam_size=1,
+        language=SOURCE_LANGUAGE,
+        beam_size=3,
         best_of=1,
         vad_filter=False,
         condition_on_previous_text=False,
         no_speech_threshold=0.65,
         word_timestamps=True,
+        hotwords=hotwords,
     )
 
     words = []
@@ -67,5 +75,4 @@ def transcribe_pcm16(
             continue
         words.extend((word.word, word.end) for word in seg.words or ())
 
-    detected_lang = getattr(info, "language", "") or (lang_code or "")
-    return words, detected_lang
+    return words, SOURCE_LANGUAGE

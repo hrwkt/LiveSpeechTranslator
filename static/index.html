@@ -82,7 +82,7 @@
 
     .controls-grid {
       display: grid;
-      grid-template-columns: 1fr auto 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       align-items: end;
     }
@@ -99,9 +99,13 @@
       .controls-grid, .audio-routing-grid, .device-channel-row {
         grid-template-columns: 1fr !important;
       }
-      .swap-btn { justify-self: start; }
-      .grid-spacer { display: none; }
     }
+    .quality-settings summary { cursor: pointer; color: var(--accent); }
+    .quality-settings > .controls-grid { margin-top: 12px; }
+    .quality-settings .full-width { grid-column: 1 / -1; }
+    .quality-settings p, .key-actions { font-size: 0.85rem; color: var(--muted); }
+    .key-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+    .key-actions label { margin-bottom: 0; }
     .section-divider {
       border: 0;
       border-top: 1px solid var(--border);
@@ -152,7 +156,7 @@
       margin-bottom: 6px;
       font-weight: 600;
     }
-    select, input[type="text"], button {
+    select, input[type="text"], input[type="password"], button {
       font: inherit;
       line-height: 1.25;
       color: var(--text);
@@ -162,7 +166,7 @@
       padding: 9px 12px;
       min-height: 40px;
     }
-    select, input[type="text"] {
+    select, input[type="text"], input[type="password"] {
       width: 100%;
     }
     select:focus, input:focus {
@@ -320,10 +324,9 @@
     <section class="card">
       <div class="controls-grid">
         <div>
-          <label for="sourceLang">Input-Sprache (Mikrofon)</label>
-          <select id="sourceLang"></select>
+          <label for="sourceLang">Eingabesprache</label>
+          <input type="text" id="sourceLang" value="Deutsch" readonly />
         </div>
-        <button id="swapBtn" class="btn-secondary swap-btn" title="Sprachen tauschen">⇄</button>
         <div>
           <label for="targetLang">Output-Sprache (Übersetzung &amp; Audio)</label>
           <select id="targetLang"></select>
@@ -333,7 +336,6 @@
           <label for="modelSelect">STT-Modell (Whisper CPU)</label>
           <select id="modelSelect"></select>
         </div>
-        <div class="grid-spacer" aria-hidden="true"></div>
         <div class="voice-test-group">
           <div>
             <label for="voiceSelect">Sprachausgabe-Stimme (TTS)</label>
@@ -342,6 +344,48 @@
           <button id="testVoiceBtn" class="btn-secondary">🔊 Stimme testen</button>
         </div>
       </div>
+
+      <hr class="section-divider" />
+
+      <details class="quality-settings" open>
+        <summary>Übersetzung und Erkennungsqualität</summary>
+        <div class="controls-grid">
+          <div>
+            <label for="translationProvider">Übersetzungsdienst</label>
+            <select id="translationProvider"></select>
+          </div>
+          <div id="deeplSettings" hidden>
+            <label for="deeplFormality">Anrede (DeepL, wenn unterstützt)</label>
+            <select id="deeplFormality">
+              <option value="default">Standard</option>
+              <option value="prefer_more">Eher formell</option>
+              <option value="prefer_less">Eher informell</option>
+            </select>
+          </div>
+          <div id="llmSettings" hidden>
+            <label for="llmModel">LLM-Modell (leer = Serverstandard)</label>
+            <input type="text" id="llmModel" maxlength="150" placeholder="z. B. gpt-4o-mini" />
+          </div>
+          <div id="keySettings" class="full-width" hidden>
+            <label for="providerKey">API-Schlüssel</label>
+            <input type="password" id="providerKey" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Hier einfügen und übernehmen" />
+            <div class="key-actions">
+              <label><input type="checkbox" id="rememberKey" /> In diesem Browser merken (nur auf privaten Geräten)</label>
+              <button id="saveKeyBtn" class="btn-secondary" type="button">Schlüssel übernehmen</button>
+              <button id="clearKeyBtn" class="btn-secondary" type="button">Schlüssel entfernen</button>
+            </div>
+            <p id="keyStatus" role="status"></p>
+          </div>
+          <div id="translationContextSettings" class="full-width" hidden>
+            <label for="translationContext">Übersetzungskontext (Thema, Namen oder Bibelbuch)</label>
+            <input type="text" id="translationContext" maxlength="1000" />
+          </div>
+          <div class="full-width">
+            <label for="sttContext">Whisper-Hinweise für Bibelstellen und Namen (leer = aus)</label>
+            <input type="text" id="sttContext" />
+          </div>
+        </div>
+      </details>
 
       <hr class="section-divider" />
 
@@ -457,17 +501,7 @@
   <script>
     const SAMPLE_TEST_TEXTS = {
       ru: "Привет! Это проверка русской голосовой озвучки на сервере.",
-      de: "Hallo! Dies ist ein Test der deutschen Sprachausgabe.",
-      en: "Hello! This is a test of the English text to speech voice.",
-      uk: "Привіт! Це перевірка українського голосового синтезу.",
-      fr: "Bonjour ! Ceci est un test de la synthèse vocale française.",
-      es: "¡Hola! Esta es una prueba de síntesis de voz en español.",
-      it: "Ciao! Questo è un test della sintesi vocale in italiano.",
-      pl: "Cześć! To jest test polskiego syntezatora mowy.",
-      tr: "Merhaba! Bu Türkçe konuşma sentezinin bir testidir.",
-      nl: "Hallo! Dit is een test van de Nederlandse spraaksynthese.",
-      pt: "Olá! Este é um teste de síntese de voz em português.",
-      zh: "你好！这是中文语音合成测试。",
+      en: "Hello! This is a test of the English text-to-speech voice.",
     };
 
     const els = {
@@ -475,9 +509,21 @@
       stateBadge: document.getElementById("stateBadge"),
       sysBadge: document.getElementById("sysBadge"),
       alertBox: document.getElementById("alertBox"),
-      sourceLang: document.getElementById("sourceLang"),
       targetLang: document.getElementById("targetLang"),
-      swapBtn: document.getElementById("swapBtn"),
+      translationProvider: document.getElementById("translationProvider"),
+      deeplSettings: document.getElementById("deeplSettings"),
+      deeplFormality: document.getElementById("deeplFormality"),
+      llmSettings: document.getElementById("llmSettings"),
+      llmModel: document.getElementById("llmModel"),
+      keySettings: document.getElementById("keySettings"),
+      providerKey: document.getElementById("providerKey"),
+      rememberKey: document.getElementById("rememberKey"),
+      saveKeyBtn: document.getElementById("saveKeyBtn"),
+      clearKeyBtn: document.getElementById("clearKeyBtn"),
+      keyStatus: document.getElementById("keyStatus"),
+      translationContextSettings: document.getElementById("translationContextSettings"),
+      translationContext: document.getElementById("translationContext"),
+      sttContext: document.getElementById("sttContext"),
       voiceSelect: document.getElementById("voiceSelect"),
       modelSelect: document.getElementById("modelSelect"),
       testVoiceBtn: document.getElementById("testVoiceBtn"),
@@ -516,6 +562,10 @@
     let ws = null;
     let pendingAudioMeta = null;
     const entryMap = new Map();
+    const browserKeys = new Map();
+    const maySendBrowserKey = location.protocol === "https:" ||
+      ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+    const keyStorageName = (provider) => `LiveSpeechTranslator.apiKey.${provider}`;
 
     // Audio-Wiedergabe-Queue
     const SENTENCE_PAUSE_MS = 250;
@@ -561,26 +611,48 @@
       const res = await fetch("/api/config");
       appConfig = await res.json();
 
-      // Input-Sprachen (inkl. Auto)
-      const autoOpt = new Option("Automatisch erkennen", "auto");
-      els.sourceLang.add(autoOpt);
-      for (const l of appConfig.languages) {
-        els.sourceLang.add(new Option(l.name, l.code));
+      for (const l of appConfig.target_languages) {
         els.targetLang.add(new Option(l.name, l.code));
+      }
+      for (const [id, name] of Object.entries(appConfig.translation_providers)) {
+        els.translationProvider.add(new Option(name, id));
+        if (id !== "google" && maySendBrowserKey) {
+          try {
+            const key = localStorage.getItem(keyStorageName(id));
+            if (key) browserKeys.set(id, { key, remembered: true });
+          } catch (_) { /* Browser storage is optional. */ }
+        }
       }
 
       for (const m of appConfig.whisper_models) {
         els.modelSelect.add(new Option(m.label, m.id));
       }
 
-      els.sourceLang.value = appConfig.defaults.source_lang;
-      els.targetLang.value = appConfig.defaults.target_lang;
-      els.modelSelect.value = appConfig.defaults.model_size;
-      els.inputMode.value = appConfig.defaults.input_mode || "browser";
-      els.outputMode.value = appConfig.defaults.output_mode || "browser";
+      const defaults = appConfig.defaults;
+      els.targetLang.value = defaults.target_lang;
+      els.modelSelect.value = defaults.model_size;
+      els.sttContext.maxLength = appConfig.max_stt_context_chars;
+      els.sttContext.value = defaults.stt_context;
+      const translation = defaults.translation;
+      els.translationProvider.value = translation.provider;
+      els.translationContext.value = translation.context;
+      els.deeplFormality.value = translation.deepl_formality;
+      els.llmModel.value = translation.llm_model;
+      updateTranslationSettings();
+      els.inputMode.value = defaults.input_mode || "browser";
+      els.outputMode.value = defaults.output_mode || "browser";
+      els.ttsEnabled.checked = defaults.tts_enabled ?? true;
+      els.ttsSpeed.value = String(defaults.tts_speed ?? 0.8);
+      els.echoMute.checked = defaults.echo_mute ?? true;
+      els.vadThreshold.value = defaults.vad_threshold ?? 16;
+      els.vadThresholdVal.textContent = els.vadThreshold.value;
+      els.silenceMs.value = defaults.silence_ms ?? 700;
+      els.silenceMsVal.textContent = els.silenceMs.value;
 
-      populateVoices(appConfig.defaults.voice_id);
-      applyAudioDevices(appConfig.audio_devices || { backend: "none", inputs: [], outputs: [] });
+      populateVoices(defaults.voice_id);
+      applyAudioDevices(
+        appConfig.audio_devices || { backend: "none", inputs: [], outputs: [] }, defaults,
+      );
       updateRoutingVisibility();
 
       const sileroTxt = appConfig.silero_available ? "Silero+Piper" : "Piper CPU";
@@ -641,10 +713,10 @@
       return list.find((d) => d.id === sel.value) || null;
     }
 
-    function applyAudioDevices(devicesData) {
+    function applyAudioDevices(devicesData, preferredSettings = null) {
       audioDevicesState = devicesData || { backend: "none", inputs: [], outputs: [] };
-      const prevIn = els.serverInputDevice.value;
-      const prevOut = els.serverOutputDevice.value;
+      const prevIn = preferredSettings ? preferredSettings.input_device : els.serverInputDevice.value;
+      const prevOut = preferredSettings ? preferredSettings.output_device : els.serverOutputDevice.value;
 
       els.serverInputDevice.innerHTML = "";
       const inputs = audioDevicesState.inputs || [];
@@ -662,7 +734,10 @@
           els.serverInputDevice.value = defIn.id;
         }
       }
-      populateChannels(els.serverInputChannel, getSelectedDevice("input"), "input");
+      populateChannels(
+        els.serverInputChannel, getSelectedDevice("input"), "input",
+        preferredSettings ? preferredSettings.input_channel : null,
+      );
 
       els.serverOutputDevice.innerHTML = "";
       const outputs = audioDevicesState.outputs || [];
@@ -680,7 +755,10 @@
           els.serverOutputDevice.value = defOut.id;
         }
       }
-      populateChannels(els.serverOutputChannel, getSelectedDevice("output"), "output");
+      populateChannels(
+        els.serverOutputChannel, getSelectedDevice("output"), "output",
+        preferredSettings ? preferredSettings.output_channel : null,
+      );
 
       const backend = audioDevicesState.backend || "none";
       const hintParts = [`Server-Audio-Backend: ${backend}`, `${inputs.length} Input- / ${outputs.length} Output-Geräte`];
@@ -735,14 +813,46 @@
       }
     }
 
+    function updateTranslationSettings() {
+      const provider = els.translationProvider.value;
+      const usesKey = provider !== "google";
+      const saved = browserKeys.get(provider);
+      els.deeplSettings.hidden = provider !== "deepl";
+      els.llmSettings.hidden = provider !== "llm";
+      els.keySettings.hidden = !usesKey;
+      els.translationContextSettings.hidden = !usesKey;
+      els.providerKey.value = "";
+      els.rememberKey.checked = !!saved?.remembered;
+      els.providerKey.disabled = els.rememberKey.disabled = els.saveKeyBtn.disabled = !maySendBrowserKey;
+      els.clearKeyBtn.disabled = !maySendBrowserKey;
+      els.keyStatus.textContent = !maySendBrowserKey
+        ? "API-Schlüssel können nur über HTTPS oder localhost eingegeben werden."
+        : saved?.remembered ? "Schlüssel in diesem Browser gespeichert."
+        : saved ? "Schlüssel für diesen Tab übernommen (bis zum Neuladen)."
+        : "Kein Browser-Schlüssel hinterlegt. Ohne Häkchen bleibt er nur im offenen Tab.";
+    }
+
+    function translationSettings() {
+      const provider = els.translationProvider.value;
+      const options = { provider };
+      if (provider === "google") return options;
+      options.context = els.translationContext.value;
+      if (provider === "deepl") options.deepl_formality = els.deeplFormality.value;
+      if (provider === "llm") options.llm_model = els.llmModel.value;
+      const saved = browserKeys.get(provider);
+      if (maySendBrowserKey && saved) options.api_key = saved.key;
+      return options;
+    }
+
     function sendConfig() {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
       ws.send(JSON.stringify({
         type: "config",
-        source_lang: els.sourceLang.value,
         target_lang: els.targetLang.value,
         voice_id: els.voiceSelect.value,
         model_size: els.modelSelect.value,
+        stt_context: els.sttContext.value,
+        translation: translationSettings(),
         tts_enabled: els.ttsEnabled.checked,
         input_mode: els.inputMode.value,
         output_mode: els.outputMode.value,
@@ -826,9 +936,10 @@
         const prev = entryMap.get(msg.id);
         if (!prev) return;
         prev.translate_ms = msg.translate_ms;
+        prev.provider = appConfig.translation_providers[msg.provider] || "Übersetzung";
         prev.targetEl.innerHTML = `<div>${escapeHtml(msg.text)}</div>
           <div class="entry-meta">
-            <span>STT ${prev.stt_ms || 0}ms · Übersetzung ${msg.translate_ms}ms</span>
+            <span>STT ${prev.stt_ms || 0}ms · ${escapeHtml(prev.provider)} ${msg.translate_ms}ms</span>
             <span class="audio-slot"></span>
           </div>`;
       } else if (msg.type === "audio_meta") {
@@ -889,7 +1000,7 @@
         const slot = rec.targetEl.querySelector(".audio-slot");
         const metaLine = rec.targetEl.querySelector(".entry-meta span");
         if (metaLine) {
-          metaLine.textContent = `STT ${rec.stt_ms || 0}ms · Trans ${rec.translate_ms || 0}ms · TTS ${meta.tts_ms}ms (Σ ${(meta.total_ms / 1000).toFixed(2)}s)`;
+          metaLine.textContent = `STT ${rec.stt_ms || 0}ms · ${rec.provider || "Übersetzung"} ${rec.translate_ms || 0}ms · TTS ${meta.tts_ms}ms (Σ ${(meta.total_ms / 1000).toFixed(2)}s)`;
         }
         if (slot) {
           const btn = document.createElement("button");
@@ -1238,7 +1349,58 @@
     els.serverOutputChannel.addEventListener("change", sendConfig);
     els.refreshDevicesBtn.addEventListener("click", refreshAudioDevices);
 
-    els.sourceLang.addEventListener("change", sendConfig);
+    els.translationProvider.addEventListener("change", () => {
+      updateTranslationSettings();
+      sendConfig();
+    });
+    for (const field of [els.sttContext, els.translationContext, els.deeplFormality, els.llmModel]) {
+      field.addEventListener("change", sendConfig);
+    }
+
+    function saveBrowserKey() {
+      if (!maySendBrowserKey) return;
+      const provider = els.translationProvider.value;
+      if (provider === "google") return;
+      const key = els.providerKey.value.trim() || browserKeys.get(provider)?.key;
+      if (!key) {
+        els.keyStatus.textContent = "Bitte zuerst einen API-Schlüssel eingeben.";
+        return;
+      }
+      if (!/^[!-~]{1,512}$/.test(key)) {
+        els.keyStatus.textContent = "Der API-Schlüssel darf keine Leerzeichen oder Sonderzeichen außerhalb von ASCII enthalten.";
+        return;
+      }
+      const remembered = els.rememberKey.checked;
+      let storageError = false;
+      try {
+        if (remembered) localStorage.setItem(keyStorageName(provider), key);
+        else localStorage.removeItem(keyStorageName(provider));
+      } catch (_) {
+        storageError = true;
+      }
+      browserKeys.set(provider, { key, remembered: remembered && !storageError });
+      updateTranslationSettings();
+      if (storageError) els.keyStatus.textContent = "Schlüssel für diesen Tab übernommen. Browser-Speicher konnte nicht geändert werden.";
+      sendConfig();
+    }
+
+    els.saveKeyBtn.addEventListener("click", saveBrowserKey);
+    els.providerKey.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") saveBrowserKey();
+    });
+    els.clearKeyBtn.addEventListener("click", () => {
+      if (!maySendBrowserKey) return;
+      const provider = els.translationProvider.value;
+      browserKeys.delete(provider);
+      updateTranslationSettings();
+      try {
+        localStorage.removeItem(keyStorageName(provider));
+      } catch (_) {
+        els.keyStatus.textContent = "Schlüssel aus diesem Tab entfernt, aber Browser-Speicher konnte nicht geändert werden.";
+      }
+      sendConfig();
+    });
+
     els.targetLang.addEventListener("change", () => {
       populateVoices();
       sendConfig();
@@ -1248,15 +1410,6 @@
     els.ttsEnabled.addEventListener("change", sendConfig);
     els.ttsSpeed.addEventListener("change", sendConfig);
     els.echoMute.addEventListener("change", sendConfig);
-
-    els.swapBtn.addEventListener("click", () => {
-      const oldSrc = els.sourceLang.value;
-      const oldDst = els.targetLang.value;
-      els.sourceLang.value = oldDst;
-      els.targetLang.value = oldSrc === "auto" ? "de" : oldSrc;
-      populateVoices();
-      sendConfig();
-    });
 
     els.vadThreshold.addEventListener("input", () => {
       els.vadThresholdVal.textContent = els.vadThreshold.value;
@@ -1320,8 +1473,8 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             text,
-            source_lang: els.sourceLang.value,
             target_lang: els.targetLang.value,
+            translation: translationSettings(),
             voice_id: els.voiceSelect.value,
             tts_enabled: els.ttsEnabled.checked,
             output_mode: outMode,
@@ -1336,13 +1489,14 @@
         const srcEl = document.createElement("div");
         srcEl.className = "entry";
         srcEl.innerHTML = `<div>${escapeHtml(data.source_text)}</div>
-          <div class="entry-meta"><span>Texteingabe</span><span>${els.sourceLang.value.toUpperCase()}</span></div>`;
+          <div class="entry-meta"><span>Texteingabe</span><span>DE</span></div>`;
 
+        const provider = appConfig.translation_providers[data.provider] || "Übersetzung";
         const dstEl = document.createElement("div");
         dstEl.className = "entry";
         dstEl.innerHTML = `<div>${escapeHtml(data.translated_text)}</div>
           <div class="entry-meta">
-            <span>Trans ${data.translate_ms}ms · TTS ${data.tts_ms}ms</span>
+            <span>${escapeHtml(provider)} ${data.translate_ms}ms · TTS ${data.tts_ms}ms</span>
             <span class="audio-slot"></span>
           </div>`;
         prependLogPair(srcEl, dstEl);

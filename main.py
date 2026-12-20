@@ -9,18 +9,25 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
+from starlette.requests import HTTPConnection
 
 from audio_io import ServerAudioCapture, list_audio_devices, server_player
-from languages import LANGUAGES, WHISPER_MODELS
+from languages import (
+    SOURCE_LANGUAGE, TARGET_LANGUAGES, VOICE_MAP,
+    WHISPER_MODELS, WHISPER_MODEL_IDS, TargetLanguage,
+)
 from sentences import completed_sentences
-from stt import transcribe_pcm16
-from translate import translate_text
+from settings import AppSettings, SettingsStore
+from stt import MAX_STT_CONTEXT_CHARS, transcribe_pcm16
+from translate import TranslationError, TranslationOptions, translate_text
 from tts import (
     SILERO_AVAILABLE,
     get_default_voice_for_lang,
@@ -31,15 +38,47 @@ from tts import (
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 STATIC_DIR.mkdir(exist_ok=True)
+settings_store = SettingsStore(BASE_DIR / "data" / "settings.json")
 
 app = FastAPI(title="LiveSpeechTranslator", version="2.1.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+PROVIDER_NAMES = {"google": "Google GTX", "deepl": "DeepL", "llm": "LLM"}
+LOOPBACK_HOSTS = {"127.0.0.1", "::1"}
+
+
+def accepts_browser_key(connection: HTTPConnection) -> bool:
+    return connection.url.scheme in {"https", "wss"} or (
+        connection.url.hostname in LOOPBACK_HOSTS | {"localhost"}
+        and connection.client is not None
+        and connection.client.host in LOOPBACK_HOSTS
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(_request: Request, exc: RequestValidationError):
+    # Pydantic may include the full submitted object (and its API key) as input.
+    return JSONResponse(status_code=422, content={"detail": [
+        {name: error[name] for name in ("loc", "msg", "type")} for error in exc.errors()
+    ]})
+
+
+def resolve_voice(voice_id: str | None, lang: TargetLanguage) -> str:
+    if voice_id and VOICE_MAP.get(voice_id, {}).get("lang") == lang:
+        return voice_id
+    return get_default_voice_for_lang(lang)
+
+
+def current_settings() -> AppSettings:
+    settings = settings_store.get()
+    settings.voice_id = resolve_voice(settings.voice_id, settings.target_lang)
+    return settings
 
 
 class TtsTestRequest(BaseModel):
     text: str = "Привет! Это тест русской речи."
     voice_id: str | None = None
-    lang: str = "ru"
+    lang: TargetLanguage = "ru"
     output_mode: str = "browser"
     output_device: str | None = None
     output_channel: int = 0
@@ -48,8 +87,9 @@ class TtsTestRequest(BaseModel):
 
 class TextTranslateRequest(BaseModel):
     text: str
-    source_lang: str = "de"
-    target_lang: str = "ru"
+    source_lang: Literal["de"] = SOURCE_LANGUAGE
+    target_lang: TargetLanguage = "ru"
+    translation: TranslationOptions = Field(default_factory=TranslationOptions)
     voice_id: str | None = None
     tts_enabled: bool = True
     output_mode: str = "browser"
@@ -79,31 +119,23 @@ async def api_audio_devices(refresh: bool = False):
 async def get_config():
     devices = await asyncio.to_thread(list_audio_devices, False)
     return {
-        "languages": [
-            {"code": code, "name": info["name"]} for code, info in LANGUAGES.items()
+        "target_languages": [
+            {"code": code, "name": name} for code, name in TARGET_LANGUAGES.items()
         ],
+        "translation_providers": PROVIDER_NAMES,
         "voices": get_voices_for_client(),
         "whisper_models": WHISPER_MODELS,
+        "max_stt_context_chars": MAX_STT_CONTEXT_CHARS,
         "silero_available": SILERO_AVAILABLE,
         "cpu_count": os.cpu_count() or 1,
         "audio_devices": devices,
-        "defaults": {
-            "source_lang": "de",
-            "target_lang": "ru",
-            "voice_id": get_default_voice_for_lang("ru"),
-            "model_size": "tiny",
-            "input_mode": "browser",
-            "output_mode": "browser",
-            "input_channel": 1,
-            "output_channel": 0,
-            "tts_speed": 0.8,
-        },
+        "defaults": current_settings().model_dump(),
     }
 
 
 @app.post("/api/tts-test")
 async def tts_test(req: TtsTestRequest):
-    voice_id = req.voice_id or get_default_voice_for_lang(req.lang)
+    voice_id = resolve_voice(req.voice_id, req.lang)
     try:
         wav_bytes, _, used_voice = await asyncio.to_thread(
             synthesize_wav, req.text, voice_id
@@ -135,25 +167,29 @@ async def tts_test(req: TtsTestRequest):
 
 
 @app.post("/api/translate-text")
-async def api_translate_text(req: TextTranslateRequest):
+async def api_translate_text(req: TextTranslateRequest, request: Request):
     text = (req.text or "").strip()
     if not text:
         raise HTTPException(status_code=400, detail="Text darf nicht leer sein.")
+    if req.translation.api_key and not accepts_browser_key(request):
+        raise HTTPException(status_code=400, detail="API-Schlüssel nur über HTTPS oder localhost übermitteln.")
 
     t0 = time.perf_counter()
     try:
         translated = await asyncio.to_thread(
-            translate_text, text, req.source_lang, req.target_lang
+            translate_text, text, req.source_lang, req.target_lang, options=req.translation,
         )
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except TranslationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=502, detail="Unerwarteter Übersetzungsfehler.") from None
     translate_ms = round((time.perf_counter() - t0) * 1000)
 
     audio_b64 = None
     tts_ms = 0
     used_voice = None
     if req.tts_enabled and translated:
-        voice_id = req.voice_id or get_default_voice_for_lang(req.target_lang)
+        voice_id = resolve_voice(req.voice_id, req.target_lang)
         t1 = time.perf_counter()
         try:
             wav_bytes, _, used_voice = await asyncio.to_thread(
@@ -175,6 +211,7 @@ async def api_translate_text(req: TextTranslateRequest):
     return {
         "source_text": text,
         "translated_text": translated,
+        "provider": req.translation.provider,
         "translate_ms": translate_ms,
         "tts_ms": tts_ms,
         "used_voice": used_voice,
@@ -211,23 +248,10 @@ async def ws_translate(websocket: WebSocket):
     loop = asyncio.get_running_loop()
     ws_send_lock = asyncio.Lock()
 
-    cfg = {
-        "source_lang": "de",
-        "target_lang": "ru",
-        "voice_id": get_default_voice_for_lang("ru"),
-        "model_size": "tiny",
-        "tts_enabled": True,
-        "input_mode": "browser",
-        "output_mode": "browser",
-        "input_device": None,
-        "input_channel": 1,
-        "output_device": None,
-        "output_channel": 0,
-        "tts_speed": 0.8,
-        "echo_mute": True,
-        "vad_threshold": 16,
-        "silence_ms": 700,
-    }
+    saved_settings = current_settings()
+    translation_options = saved_settings.translation
+    preceding_sentences: deque[str] = deque(maxlen=2)
+    cfg = saved_settings.model_dump(exclude={"translation"})
 
     stream_audio: bytearray | None = None
     client_playing = False
@@ -271,11 +295,15 @@ async def ws_translate(websocket: WebSocket):
             await safe_send_json({"type": "status", "state": "idle"})
             return
 
+        # Server capture can receive settings changes while a batch is running.
+        settings = cfg.copy()
+        options = translation_options
         t_stt0 = time.perf_counter()
         await safe_send_json({"type": "status", "state": "stt"})
         try:
             words, detected_lang = await asyncio.to_thread(
-                transcribe_pcm16, pcm_bytes, cfg["source_lang"], cfg["model_size"]
+                transcribe_pcm16, pcm_bytes, settings["source_lang"], settings["model_size"],
+                context=settings["stt_context"],
             )
             sentences = completed_sentences(words, allow_final=allow_final)
         except Exception as exc:
@@ -312,19 +340,24 @@ async def ws_translate(websocket: WebSocket):
             )
 
             await safe_send_json({"type": "status", "state": "translate", "id": req_id})
+            preceding_text = " ".join(preceding_sentences)
+            preceding_sentences.append(stt_text[-500:])
             try:
                 t_tr0 = time.perf_counter()
                 translated = await asyncio.to_thread(
                     translate_text,
                     stt_text,
-                    cfg["source_lang"],
-                    cfg["target_lang"],
+                    settings["source_lang"],
+                    settings["target_lang"],
+                    options=options,
+                    preceding_text=preceding_text,
                 )
                 translate_ms = round((time.perf_counter() - t_tr0) * 1000)
-            except Exception as exc:
-                await safe_send_json(
-                    {"type": "error", "message": f"Übersetzungsfehler: {exc}"}
-                )
+            except TranslationError as exc:
+                await safe_send_json({"type": "error", "message": f"Übersetzungsfehler: {exc}"})
+                continue
+            except Exception:
+                await safe_send_json({"type": "error", "message": "Unerwarteter Übersetzungsfehler."})
                 continue
 
             await safe_send_json(
@@ -332,29 +365,30 @@ async def ws_translate(websocket: WebSocket):
                     "type": "translation",
                     "id": req_id,
                     "text": translated,
+                    "provider": options.provider,
                     "translate_ms": translate_ms,
                 }
             )
 
-            if cfg["tts_enabled"] and translated:
+            if settings["tts_enabled"] and translated:
                 await safe_send_json({"type": "status", "state": "tts", "id": req_id})
                 try:
                     t_tts0 = time.perf_counter()
                     wav_bytes, sr, used_voice = await asyncio.to_thread(
                         synthesize_wav,
                         translated,
-                        cfg["voice_id"],
+                        settings["voice_id"],
                     )
                     tts_ms = round((time.perf_counter() - t_tts0) * 1000)
                     total_ms = stt_ms + round((time.perf_counter() - t_start) * 1000)
 
-                    played_on = cfg["output_mode"]
+                    played_on = settings["output_mode"]
                     if played_on == "server":
                         server_player.enqueue(
                             wav_bytes,
-                            device_id=cfg["output_device"],
-                            channel=cfg["output_channel"],
-                            speed=cfg["tts_speed"],
+                            device_id=settings["output_device"],
+                            channel=settings["output_channel"],
+                            speed=settings["tts_speed"],
                         )
 
                     await safe_send_audio(
@@ -495,6 +529,7 @@ async def ws_translate(websocket: WebSocket):
         nonlocal capture, capture_worker_task, capture_check_task
         await stop_server_capture(flush=False)
         reset_server_vad()
+        preceding_sentences.clear()
         capture_worker_task = asyncio.create_task(server_capture_worker())
         capture_check_task = asyncio.create_task(server_sentence_worker())
         try:
@@ -568,13 +603,37 @@ async def ws_translate(websocket: WebSocket):
                 data = json.loads(message["text"])
                 kind = data.get("type")
                 if kind == "config":
+                    target_lang = data.get("target_lang", cfg["target_lang"])
+                    model_size = data.get("model_size", cfg["model_size"])
+                    stt_context = data.get("stt_context", cfg["stt_context"])
+                    if data.get("source_lang", SOURCE_LANGUAGE) != SOURCE_LANGUAGE or (
+                        not isinstance(target_lang, str) or target_lang not in TARGET_LANGUAGES
+                    ):
+                        await safe_send_json({"type": "error", "message": "Nur Deutsch → Englisch oder Russisch verfügbar."})
+                        continue
+                    if not isinstance(model_size, str) or model_size not in WHISPER_MODEL_IDS or (
+                        not isinstance(stt_context, str) or len(stt_context) > MAX_STT_CONTEXT_CHARS
+                    ):
+                        await safe_send_json({"type": "error", "message": "Ungültige Whisper-Einstellungen."})
+                        continue
+                    if "translation" in data:
+                        try:
+                            new_options = TranslationOptions.model_validate(data["translation"])
+                        except ValidationError:
+                            await safe_send_json({"type": "error", "message": "Ungültige Übersetzungseinstellungen."})
+                            continue
+                        if new_options.api_key and not accepts_browser_key(websocket):
+                            await safe_send_json({"type": "error", "message": "API-Schlüssel nur über HTTPS oder localhost übermitteln."})
+                            continue
+                        translation_options = new_options
+
                     prev_in_mode = cfg["input_mode"]
                     prev_in_dev = cfg["input_device"]
                     prev_in_ch = cfg["input_channel"]
 
-                    cfg["source_lang"] = data.get("source_lang", cfg["source_lang"])
-                    cfg["target_lang"] = data.get("target_lang", cfg["target_lang"])
-                    cfg["model_size"] = data.get("model_size", cfg["model_size"])
+                    cfg["target_lang"] = target_lang
+                    cfg["model_size"] = model_size
+                    cfg["stt_context"] = stt_context
                     cfg["tts_enabled"] = bool(data.get("tts_enabled", cfg["tts_enabled"]))
                     cfg["input_mode"] = data.get("input_mode", cfg["input_mode"])
                     cfg["output_mode"] = data.get("output_mode", cfg["output_mode"])
@@ -588,10 +647,19 @@ async def ws_translate(websocket: WebSocket):
                     cfg["silence_ms"] = int(data.get("silence_ms", cfg["silence_ms"]))
 
                     requested_voice = data.get("voice_id")
-                    if requested_voice:
-                        cfg["voice_id"] = requested_voice
-                    else:
-                        cfg["voice_id"] = get_default_voice_for_lang(cfg["target_lang"])
+                    cfg["voice_id"] = resolve_voice(
+                        requested_voice if isinstance(requested_voice, str) else None, target_lang,
+                    )
+
+                    try:
+                        settings_store.save(AppSettings.model_validate({
+                            **cfg, "translation": translation_options,
+                        }))
+                    except (OSError, ValidationError):
+                        await safe_send_json({
+                            "type": "error",
+                            "message": "Einstellungen konnten nicht auf dem Server gespeichert werden.",
+                        })
 
                     if capture is not None:
                         if cfg["input_mode"] != "server":
@@ -603,7 +671,10 @@ async def ws_translate(websocket: WebSocket):
                         ):
                             await start_server_capture()
 
-                    await safe_send_json({"type": "config_ack", "config": cfg})
+                    await safe_send_json({
+                        "type": "config_ack",
+                        "config": {**cfg, "translation": translation_options.model_dump(exclude={"api_key"})},
+                    })
                     continue
 
                 if kind == "client_playback":
@@ -623,6 +694,7 @@ async def ws_translate(websocket: WebSocket):
                     continue
 
                 if kind == "audio_start":
+                    preceding_sentences.clear()
                     stream_audio = bytearray()
                     continue
 
