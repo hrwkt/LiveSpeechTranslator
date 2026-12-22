@@ -23,7 +23,7 @@ class TranslationError(RuntimeError):
 class TranslationOptions(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
-    provider: Literal["google", "deepl", "llm"] = "google"
+    provider: Literal["google", "deepl", "llm", "openrouter"] = "google"
     context: str = Field(default=DEFAULT_TRANSLATION_CONTEXT, max_length=MAX_TRANSLATION_CONTEXT_CHARS)
     llm_model: str = Field(default="", max_length=150)
     deepl_formality: Literal["default", "prefer_more", "prefer_less"] = "default"
@@ -118,6 +118,10 @@ def _translate_deepl(text: str, target_lang: str, options: TranslationOptions, p
     return _result("DeepL", translated)
 
 
+def requested_llm_model(options: TranslationOptions) -> str:
+    return options.llm_model.strip() or os.getenv("LLM_MODEL", "").strip() or _DEFAULT_LLM_MODEL
+
+
 def _translate_llm(text: str, target_lang: str, options: TranslationOptions, preceding_text: str) -> str:
     base_url = os.getenv("LLM_BASE_URL", "").strip() or _DEFAULT_LLM_BASE_URL
     try:
@@ -135,7 +139,7 @@ def _translate_llm(text: str, target_lang: str, options: TranslationOptions, pre
         raise TranslationError("LLM: Einen API-Schlüssel nur an HTTPS-Endpunkte oder localhost senden.")
     if not key and base.hostname == "api.openai.com":
         raise TranslationError("LLM: API-Schlüssel eingeben oder LLM_API_KEY auf dem Server setzen.")
-    model = options.llm_model.strip() or os.getenv("LLM_MODEL", "").strip() or _DEFAULT_LLM_MODEL
+    model = requested_llm_model(options)
     target = "Russian" if target_lang == "ru" else "English"
     messages = [
         {

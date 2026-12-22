@@ -12,6 +12,7 @@ import subprocess
 import threading
 import wave
 from dataclasses import dataclass, field
+from time import monotonic_ns
 from typing import Callable
 
 import numpy as np
@@ -513,15 +514,23 @@ class ServerAudioPlayer:
     SENTENCE_PAUSE_SEC = 0.25
 
     def __init__(self) -> None:
-        self._queue: queue.Queue[tuple[int, bytes, str | None, int, float]] = queue.Queue()
+        self._queues: dict[str, queue.Queue[tuple[int, bytes, str | None, int, float, Callable[[], None] | None]]] = {
+            "ru": queue.Queue(), "en": queue.Queue(),
+        }
         self._playing = False
+        self._active_playbacks = 0
         self._lock = threading.Lock()
+        self._playback_lock = threading.Lock()
         self._generation = 0
         self._abort_event = threading.Event()
         self._current_proc: subprocess.Popen[bytes] | None = None
         self._on_state_change: Callable[[bool], None] | None = None
-        self._worker = threading.Thread(target=self._run, daemon=True, name="server-audio-out")
-        self._worker.start()
+        self._workers = [
+            threading.Thread(target=self._run, args=(lang,), daemon=True, name=f"server-audio-out-{lang}")
+            for lang in self._queues
+        ]
+        for worker in self._workers:
+            worker.start()
 
     @property
     def is_playing(self) -> bool:
@@ -543,16 +552,27 @@ class ServerAudioPlayer:
             except Exception:
                 pass
 
+    def _change_active_playbacks(self, change: int) -> None:
+        with self._lock:
+            self._active_playbacks = max(0, self._active_playbacks + change)
+            playing = self._active_playbacks > 0
+        self._set_playing(playing)
+
     def enqueue(
         self,
         wav_bytes: bytes,
         device_id: str | None = None,
         channel: int = 0,
         speed: float = 1.0,
+        target_lang: str = "ru",
+        *,
+        on_started: Callable[[], None] | None = None,
     ) -> None:
+        if target_lang not in self._queues:
+            raise ValueError(f"Nicht unterstützte TTS-Zielsprache: {target_lang}")
         with self._lock:
             gen = self._generation
-        self._queue.put((gen, wav_bytes, device_id, int(channel), float(speed)))
+        self._queues[target_lang].put((gen, wav_bytes, device_id, int(channel), float(speed), on_started))
 
     def stop_all(self) -> None:
         """Bricht die laufende Server-Wiedergabe sofort ab und leert die Warteschlange."""
@@ -560,12 +580,13 @@ class ServerAudioPlayer:
             self._generation += 1
             self._abort_event.set()
             proc = self._current_proc
-            while not self._queue.empty():
-                try:
-                    self._queue.get_nowait()
-                    self._queue.task_done()
-                except queue.Empty:
-                    break
+            for audio_queue in self._queues.values():
+                while not audio_queue.empty():
+                    try:
+                        audio_queue.get_nowait()
+                        audio_queue.task_done()
+                    except queue.Empty:
+                        break
         if proc is not None:
             try:
                 proc.terminate()
@@ -578,7 +599,8 @@ class ServerAudioPlayer:
                 pass
         self._set_playing(False)
 
-    def _play_blocking(self, gen: int, wav_bytes: bytes, device_id: str | None, channel: int, speed: float) -> None:
+    def _play_blocking(self, gen: int, wav_bytes: bytes, device_id: str | None, channel: int, speed: float,
+                       on_started: Callable[[], None] | None) -> None:
         with self._lock:
             if gen != self._generation:
                 return
@@ -596,15 +618,16 @@ class ServerAudioPlayer:
             return
 
         if dev.backend == "sounddevice":
-            self._play_sounddevice(dev, mono, wav_sr, channel)
+            self._play_sounddevice(dev, mono, wav_sr, channel, on_started)
         elif dev.backend == "pulse":
-            self._play_pulse(gen, dev, mono, wav_sr, channel)
+            self._play_pulse(gen, dev, mono, wav_sr, channel, on_started)
         elif dev.backend == "alsa":
-            self._play_alsa(gen, dev, mono, wav_sr, channel)
+            self._play_alsa(gen, dev, mono, wav_sr, channel, on_started)
         else:
             raise RuntimeError(f"Unbekanntes Audio-Backend: {dev.backend}")
 
-    def _play_sounddevice(self, dev: AudioDeviceInfo, mono: np.ndarray, wav_sr: int, channel: int) -> None:
+    def _play_sounddevice(self, dev: AudioDeviceInfo, mono: np.ndarray, wav_sr: int, channel: int,
+                          on_started: Callable[[], None] | None) -> None:
         global _ACTIVE_SD_STREAMS
         assert sd is not None
         candidates = []
@@ -621,6 +644,9 @@ class ServerAudioPlayer:
                     _ACTIVE_SD_STREAMS += 1
                 try:
                     sd.play(frames, samplerate=sr, device=dev.backend_ref, blocking=False)
+                    if on_started is not None:
+                        on_started()
+                        on_started = None
                     stream = sd.get_stream()
                     while stream is not None and stream.active:
                         if self._abort_event.wait(0.02):
@@ -635,7 +661,8 @@ class ServerAudioPlayer:
         if last_exc:
             raise last_exc
 
-    def _play_subproc(self, gen: int, cmd: list[str], raw_bytes: bytes) -> None:
+    def _play_subproc(self, gen: int, cmd: list[str], raw_bytes: bytes,
+                      on_started: Callable[[], None] | None) -> None:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
         with self._lock:
             if gen != self._generation or self._abort_event.is_set():
@@ -652,6 +679,9 @@ class ServerAudioPlayer:
                 try:
                     proc.stdin.write(raw_bytes[i:i + chunk_size])
                     proc.stdin.flush()
+                    if on_started is not None:
+                        on_started()
+                        on_started = None
                 except BrokenPipeError:
                     break
             try:
@@ -673,7 +703,8 @@ class ServerAudioPlayer:
                 if self._current_proc is proc:
                     self._current_proc = None
 
-    def _play_pulse(self, gen: int, dev: AudioDeviceInfo, mono: np.ndarray, wav_sr: int, channel: int) -> None:
+    def _play_pulse(self, gen: int, dev: AudioDeviceInfo, mono: np.ndarray, wav_sr: int, channel: int,
+                   on_started: Callable[[], None] | None) -> None:
         sr = dev.default_samplerate or 48000
         resampled = resample_float(mono, wav_sr, sr)
         frames = build_multichannel_int16(resampled, dev.channels, channel)
@@ -686,9 +717,10 @@ class ServerAudioPlayer:
             f"--channels={dev.channels}",
             "--format=s16le",
         ]
-        self._play_subproc(gen, cmd, frames.tobytes())
+        self._play_subproc(gen, cmd, frames.tobytes(), on_started)
 
-    def _play_alsa(self, gen: int, dev: AudioDeviceInfo, mono: np.ndarray, wav_sr: int, channel: int) -> None:
+    def _play_alsa(self, gen: int, dev: AudioDeviceInfo, mono: np.ndarray, wav_sr: int, channel: int,
+                   on_started: Callable[[], None] | None) -> None:
         sr = dev.default_samplerate or 48000
         resampled = resample_float(mono, wav_sr, sr)
         frames = build_multichannel_int16(resampled, dev.channels, channel)
@@ -706,27 +738,29 @@ class ServerAudioPlayer:
             "-t",
             "raw",
         ]
-        self._play_subproc(gen, cmd, frames.tobytes())
+        self._play_subproc(gen, cmd, frames.tobytes(), on_started)
 
-    def _run(self) -> None:
+    def _run(self, lang: str) -> None:
+        audio_queue = self._queues[lang]
         while True:
-            gen, wav_bytes, device_id, channel, speed = self._queue.get()
+            gen, wav_bytes, device_id, channel, speed, on_started = audio_queue.get()
             with self._lock:
                 stale = gen != self._generation
             if stale:
-                self._queue.task_done()
+                audio_queue.task_done()
                 continue
 
-            self._set_playing(True)
+            self._change_active_playbacks(1)
             try:
-                self._play_blocking(gen, wav_bytes, device_id, channel, speed)
+                # Jede Sprache besitzt eine Queue; die Sperre verhindert auch RU/EN-Überlagerungen.
+                with self._playback_lock:
+                    self._play_blocking(gen, wav_bytes, device_id, channel, speed, on_started)
             except Exception as exc:
-                print(f"[ServerAudioOut] Wiedergabefehler: {exc}")
+                print(f"[ServerAudioOut] Wiedergabefehler ({lang}): {exc}")
             finally:
-                self._queue.task_done()
-                if self._queue.empty() or self._abort_event.is_set():
-                    self._set_playing(False)
-                else:
+                audio_queue.task_done()
+                self._change_active_playbacks(-1)
+                if not audio_queue.empty() and not self._abort_event.is_set():
                     self._abort_event.wait(self.SENTENCE_PAUSE_SEC)
 
 
@@ -744,16 +778,25 @@ class ServerAudioCapture:
         self,
         device_id: str | None,
         channel: int,
-        on_block: Callable[[np.ndarray], None],
+        on_block: Callable[[np.ndarray], None] | None,
         on_error: Callable[[str], None] | None = None,
+        *,
+        on_timed_block: Callable[[np.ndarray, int], None] | None = None,
     ) -> None:
+        if (on_block is None) == (on_timed_block is None):
+            raise ValueError("Genau ein Audio-Callback ist erforderlich.")
         self.device = _find_device(device_id, "input")
         self.channel = int(channel)
         self.on_block = on_block
+        self.on_timed_block = on_timed_block
         self.on_error = on_error
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._proc: subprocess.Popen[bytes] | None = None
+
+    @property
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
 
     def start(self) -> None:
         self._stop_event.clear()
@@ -770,15 +813,22 @@ class ServerAudioCapture:
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
 
-    def _emit_raw_block(self, raw_int16: bytes, src_rate: int, total_channels: int) -> None:
-        frames = np.frombuffer(raw_int16, dtype=np.int16)
-        usable = (frames.size // total_channels) * total_channels
-        if usable == 0:
-            return
-        frames = frames[:usable].reshape(-1, total_channels)
+    def _emit_block(self, frames: np.ndarray, src_rate: int, first_sample_ns: int) -> None:
         mono = extract_channel_float32(frames, self.channel)
         mono_16k = resample_float(mono, src_rate, TARGET_STT_RATE)
-        self.on_block(mono_16k)
+        if self.on_timed_block is not None:
+            self.on_timed_block(mono_16k, max(0, first_sample_ns))
+        elif self.on_block is not None:
+            self.on_block(mono_16k)
+
+    def _emit_raw_block(self, raw_int16: bytes, src_rate: int, total_channels: int, read_ns: int) -> None:
+        frames = np.frombuffer(raw_int16, dtype="<i2")
+        frame_count = frames.size // total_channels
+        if frame_count:
+            # parec/arecord liefern keine ADC-Zeitstempel.
+            first_sample_ns = read_ns - frame_count * 1_000_000_000 // src_rate
+            self._emit_block(frames[:frame_count * total_channels].reshape(-1, total_channels),
+                             src_rate, first_sample_ns)
 
     def _run(self) -> None:
         try:
@@ -813,9 +863,20 @@ class ServerAudioCapture:
                     def _cb(indata, frames, time_info, status):
                         if self._stop_event.is_set():
                             return
-                        mono = extract_channel_float32(indata, self.channel)
-                        mono_16k = resample_float(mono, sr, TARGET_STT_RATE)
-                        self.on_block(mono_16k)
+                        if self.on_timed_block is not None and status.input_overflow:
+                            if self.on_error is not None:
+                                self.on_error("Mikrofon-Eingabepuffer übergelaufen.")
+                            self._stop_event.set()
+                            raise sd.CallbackAbort
+                        first_sample_ns = 0
+                        if self.on_timed_block is not None:
+                            # ADC-Zeit in die monotone Zeitbasis der Pipeline übertragen.
+                            now_ns = monotonic_ns()
+                            adc, current = time_info.inputBufferAdcTime, time_info.currentTime
+                            age_ns = (round((current - adc) * 1_000_000_000)
+                                      if 0 < adc <= current else frames * 1_000_000_000 // sr)
+                            first_sample_ns = now_ns - age_ns
+                        self._emit_block(indata, sr, first_sample_ns)
 
                     with sd.InputStream(
                         device=self.device.backend_ref,
@@ -851,13 +912,14 @@ class ServerAudioCapture:
         try:
             while not self._stop_event.is_set():
                 chunk = self._proc.stdout.read(chunk_bytes)
+                read_ns = monotonic_ns()
                 if not chunk:
                     break
                 buf = remainder + chunk
                 usable_bytes = (len(buf) // frame_bytes) * frame_bytes
                 remainder = buf[usable_bytes:]
                 if usable_bytes > 0:
-                    self._emit_raw_block(buf[:usable_bytes], sr, total_ch)
+                    self._emit_raw_block(buf[:usable_bytes], sr, total_ch, read_ns)
         finally:
             if self._proc.poll() is None:
                 self._proc.terminate()

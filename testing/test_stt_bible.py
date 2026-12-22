@@ -59,6 +59,13 @@ class WhisperTests(unittest.TestCase):
                 self.assertEqual(model.transcribe.call_args.kwargs["language"], "de")
                 self.assertEqual(model.transcribe.call_args.kwargs["hotwords"], hotwords)
 
+    def test_sermon_terms_come_first_and_glossary_terms_are_not_cut_off(self):
+        prompt = stt.build_stt_prompt(
+            ["Offenbarung", "x" * stt.MAX_STT_CONTEXT_CHARS, "Heiliger Geist"],
+            priority=" offenbarung ,  Rut  ",
+        )
+        self.assertEqual(prompt, "offenbarung, Rut, Heiliger Geist")
+
     def test_short_or_silent_audio_does_not_load_a_model(self):
         with patch("stt.get_whisper_model") as get_model:
             self.assertEqual(stt.transcribe_pcm16(self.PCM[:100]), ([], ""))

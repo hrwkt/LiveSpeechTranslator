@@ -18,6 +18,13 @@ MODELS_DIR.mkdir(parents=True, exist_ok=True)
 _TTS_LOCK = threading.Lock()
 _PIPER_CACHE: dict[str, PiperVoice] = {}
 _SILERO_CACHE: dict[tuple[str, str], object] = {}
+_INFERENCE_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _inference_lock(key: str) -> threading.Lock:
+    """Piper-/Silero-Instanzen werden auch über Sitzungen hinweg nicht gleichzeitig benutzt."""
+    with _TTS_LOCK:
+        return _INFERENCE_LOCKS.setdefault(key, threading.Lock())
 
 try:
     import torch
@@ -115,7 +122,7 @@ def _load_silero_model(lang: str, model_id: str):
 def _synth_piper(text: str, voice_cfg: dict) -> tuple[bytes, int]:
     voice = _load_piper_voice(voice_cfg)
     buf = io.BytesIO()
-    with wave.open(buf, "wb") as wav_file:
+    with _inference_lock(f"piper:{voice_cfg['id']}"), wave.open(buf, "wb") as wav_file:
         voice.synthesize_wav(text, wav_file)
     return buf.getvalue(), voice.config.sample_rate
 
@@ -123,11 +130,12 @@ def _synth_piper(text: str, voice_cfg: dict) -> tuple[bytes, int]:
 def _synth_silero(text: str, voice_cfg: dict) -> tuple[bytes, int]:
     model = _load_silero_model(voice_cfg["lang"], voice_cfg["model_id"])
     sample_rate = int(voice_cfg.get("sample_rate", 48000))
-    audio_tensor = model.apply_tts(
-        text=text,
-        speaker=voice_cfg["speaker"],
-        sample_rate=sample_rate,
-    )
+    with _inference_lock(f"silero:{voice_cfg['lang']}:{voice_cfg['model_id']}"):
+        audio_tensor = model.apply_tts(
+            text=text,
+            speaker=voice_cfg["speaker"],
+            sample_rate=sample_rate,
+        )
     audio_np = audio_tensor.detach().cpu().numpy()
     pcm16 = np.clip(audio_np * 32767.0, -32768, 32767).astype(np.int16)
 

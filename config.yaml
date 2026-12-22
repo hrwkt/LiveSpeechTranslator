@@ -1,0 +1,57 @@
+# API-Schlüssel als Umgebungsvariablen setzen, siehe .env.example.
+source_lang: de
+target_languages: [ru, en]
+vad_silence_ms: 700
+mic_gain: 1.0
+min_segment_ms: 300
+max_segment_ms: 12000
+max_context_sentences: 3  # pro Zielsprache; 0 deaktiviert den Satzkontext
+usd_to_eur: '0.92'  # fester, konfigurierbarer Schätzkurs
+
+agent:
+  enabled: true
+  every_n_sentences: 10  # 0 deaktiviert periodische Prüfungen
+  min_confidence: 0.65
+  min_avg_logprob: -0.8
+  tuning: suggest  # auto aktiviert kleine Schritte nur innerhalb beider Grenzen
+  vad_min_ms: 500
+  vad_max_ms: 1200
+  mic_gain_min: 0.8
+  mic_gain_max: 1.5
+  cooldown_sentences: 5
+
+tts:
+  mode: stable_voice  # reference_prosody nur mit separatem Provider verwenden
+  reference_prosody_enabled: false
+  voices:
+    ru: piper:ru_RU-irina-medium
+    en: piper:en_US-lessac-medium
+  cost_usd_per_second: '0'  # lokale Piper-/Silero-Synthese verursacht keine API-Kosten
+
+translation:
+  models:
+    ru: openai/gpt-4.1-mini
+    en: openai/gpt-4.1-mini
+  glossary_path: translation_glossary.yaml  # null deaktiviert das Glossar
+  timeout_s: 12
+  prices_usd_per_million_tokens: {}  # nur falls OpenRouter keine Kosten meldet
+  # Beispiel (Beträge durch den eigenen Tarif ersetzen):
+  # prices_usd_per_million_tokens:
+  #   openai/gpt-4.1-mini: {prompt: '0.40', completion: '1.60'}
+
+stt:
+  provider: local
+  glossary_path: glossary.yaml  # null deaktiviert die Hinweise
+  local:
+    model: small
+    cost_usd_per_second: '0'
+  fallback_to_local: true
+  # Für Cloud-STT provider: cloud setzen und diesen Block aktivieren:
+  # cloud:
+  #   base_url: https://api.openai.com/v1
+  #   model: whisper-1
+  #   api_key_env: STT_API_KEY  # null für Endpunkte ohne Authentifizierung
+  #   response_format: verbose_json
+  #   timeout_s: 8
+  #   retries: 0
+  #   cost_usd_per_second: '0.0001'  # Beispielwert, an den eigenen Tarif anpassen

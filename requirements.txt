@@ -3,9 +3,14 @@ uvicorn>=0.32.0
 websockets>=13.0
 numpy>=1.26.0
 requests>=2.31.0
-faster-whisper>=1.1.0
+httpx2>=2.18.1,<3  # asynchrone Aufrufe für Cloud-STT und OpenRouter
+# Audio-Capture nutzt das mitgelieferte Silero-v6-ONNX-Modell.
+faster-whisper>=1.2.1,<1.3
+av>=11
 piper-tts>=1.2.0
 sounddevice>=0.5.0
+pydantic>=2.0.0
+PyYAML>=6.0.0
 
 # Optional für Silero TTS (auf Servern ohne NVIDIA GPU unbedingt CPU-Wheel nutzen):
 # pip install --index-url https://download.pytorch.org/whl/cpu torch

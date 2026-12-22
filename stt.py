@@ -2,8 +2,12 @@
 
 import os
 import threading
+from collections.abc import Iterable, Iterator
+from itertools import chain
+
 import numpy as np
 from faster_whisper import WhisperModel
+from faster_whisper.transcribe import Segment
 
 from languages import DEFAULT_WHISPER_MODEL, SOURCE_LANGUAGE, WHISPER_MODEL_IDS
 
@@ -15,6 +19,22 @@ STT_CONTEXT_DEFAULT = (
     "Bibel, Jesus Christus, Heiliger Geist, Evangelium, Mose, Psalmen, "
     "Korinther, Thessalonicher, Offenbarung"
 )
+
+
+def build_stt_prompt(glossary_terms: Iterable[str], *, priority: str = "") -> str:
+    """Packt zuerst persönliche Hinweise, dann ganze Glossarbegriffe ins Prompt-Limit."""
+    hints = []
+    seen = set()
+    remaining = MAX_STT_CONTEXT_CHARS
+    for term in chain(priority.split(","), glossary_terms):
+        hint = " ".join(term.split())
+        key = hint.casefold()
+        size = len(hint) + (2 if hints else 0)
+        if hint and key not in seen and size <= remaining:
+            hints.append(hint)
+            seen.add(key)
+            remaining -= size
+    return ", ".join(hints)
 
 
 def get_whisper_model(model_size: str = DEFAULT_WHISPER_MODEL) -> WhisperModel:
@@ -34,6 +54,10 @@ def get_whisper_model(model_size: str = DEFAULT_WHISPER_MODEL) -> WhisperModel:
         return _MODELS[model_size]
 
 
+class WordTimings(list):
+    avg_logprob: float | None = None
+
+
 def transcribe_pcm16(
     pcm_bytes: bytes,
     language: str = SOURCE_LANGUAGE,
@@ -46,18 +70,33 @@ def transcribe_pcm16(
     Der Sprachparameter bleibt für bestehende Aufrufer erhalten; Whisper nutzt
     immer Deutsch. Ein leerer Kontext schaltet Hotwords ab.
     """
+    audio = speech_samples(pcm_bytes)
+    if audio is None:
+        return [], ""
+    words = WordTimings()
+    scores = []
+    for segment in whisper_segments(audio, model_size, context=context, word_timestamps=True):
+        words.extend((word.word, word.end) for word in segment.words or ())
+        if segment.words:
+            scores.append(segment.avg_logprob)
+    if scores:
+        words.avg_logprob = sum(scores) / len(scores)
+    return words, SOURCE_LANGUAGE
+
+
+def speech_samples(pcm_bytes: bytes) -> np.ndarray | None:
     if len(pcm_bytes) < 6400:  # < 0.2s bei 16kHz int16
-        return [], ""
+        return None
+    audio = np.frombuffer(pcm_bytes, dtype="<i2").astype(np.float32) / 32768.0
+    return audio if float(np.sqrt(np.mean(audio * audio))) >= 0.004 else None
 
-    audio = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-    rms = float(np.sqrt(np.mean(audio * audio)))
-    if rms < 0.004:
-        return [], ""
 
+def whisper_segments(
+    audio: np.ndarray, model_size: str, *, context: str, word_timestamps: bool = False,
+) -> Iterator[Segment]:
     # Hotwords erhöhen die Chance auf Fachbegriffe, ohne einen Text vorzugeben.
     hotwords = context.strip()[:MAX_STT_CONTEXT_CHARS].rstrip() or None
-    model = get_whisper_model(model_size)
-    segments, _ = model.transcribe(
+    segments, _ = get_whisper_model(model_size).transcribe(
         audio,
         language=SOURCE_LANGUAGE,
         beam_size=3,
@@ -65,14 +104,9 @@ def transcribe_pcm16(
         vad_filter=False,
         condition_on_previous_text=False,
         no_speech_threshold=0.65,
-        word_timestamps=True,
+        word_timestamps=word_timestamps,
         hotwords=hotwords,
     )
-
-    words = []
-    for seg in segments:
-        if seg.no_speech_prob > 0.75 and seg.avg_logprob < -1.0:
-            continue
-        words.extend((word.word, word.end) for word in seg.words or ())
-
-    return words, SOURCE_LANGUAGE
+    for segment in segments:
+        if not (segment.no_speech_prob > 0.75 and segment.avg_logprob < -1.0):
+            yield segment

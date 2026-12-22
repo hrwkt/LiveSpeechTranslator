@@ -80,57 +80,70 @@
       padding: 16px;
     }
 
-    .controls-grid {
+    .top-actions, .button-row, .key-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-title, .settings-dialog h2, .settings-panel h3 { margin: 0; }
+    .section-title { font-size: 1.1rem; }
+    .controls-grid, .audio-routing-grid, .live-options {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+      gap: 14px;
       align-items: end;
     }
-    .voice-test-group {
+    .live-options {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 14px;
+    }
+    .live-hint { min-height: 1.5em; margin: 8px 0 0; }
+    .routing-box { display: grid; gap: 10px; }
+    .section-divider { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+    .audio-routing-grid { align-items: start; }
+    .details-card summary, .advanced-glossary summary { cursor: pointer; color: var(--accent); }
+    .details-card > .badges { margin-top: 12px; }
+    .key-actions { margin-top: 8px; }
+    .key-actions label { margin: 0; }
+    .settings-dialog {
+      width: min(760px, calc(100% - 24px));
+      max-height: min(45rem, calc(100dvh - 24px));
+      padding: 0;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 18px 60px #0008;
+      color-scheme: dark;
+    }
+    .settings-dialog[open] { display: flex; flex-direction: column; }
+    .settings-dialog::backdrop { background: #020617bb; }
+    .settings-head, .settings-tabs, .settings-body, .settings-footer { padding: 14px 20px; }
+    .settings-head, .settings-tabs, .settings-footer { flex: none; }
+    .settings-head p { margin: 4px 0 0; }
+    .settings-tabs {
       display: flex;
-      gap: 12px;
-      align-items: end;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 0;
+      border-bottom: 1px solid var(--border);
     }
-    .voice-test-group > div {
-      flex: 1;
-      min-width: 0;
+    .settings-tabs [aria-selected="true"] {
+      border-color: var(--accent);
+      background: #082f49;
+      color: #bae6fd;
     }
-    @media (max-width: 820px) {
-      .controls-grid, .audio-routing-grid, .device-channel-row {
-        grid-template-columns: 1fr !important;
-      }
-    }
-    .quality-settings summary { cursor: pointer; color: var(--accent); }
-    .quality-settings > .controls-grid { margin-top: 12px; }
-    .quality-settings .full-width { grid-column: 1 / -1; }
-    .quality-settings p, .key-actions { font-size: 0.85rem; color: var(--muted); }
-    .key-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-    .key-actions label { margin-bottom: 0; }
-    .section-divider {
-      border: 0;
+    .settings-body { overflow-y: auto; overscroll-behavior: contain; }
+    .settings-body .alert { margin-bottom: 12px; }
+    .settings-panel h3 { font-size: 1rem; margin-bottom: 8px; }
+    .settings-panel > .controls-grid + .controls-grid, .advanced-glossary { margin-top: 16px; }
+    .settings-footer {
+      display: flex;
+      justify-content: flex-end;
       border-top: 1px solid var(--border);
-      margin: 14px 0;
     }
-    .audio-routing-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      align-items: start;
-    }
-    .routing-box {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .routing-head {
-      display: flex;
-      gap: 10px;
-      align-items: end;
-    }
-    .routing-head > div {
-      flex: 1;
-      min-width: 0;
-    }
+    .advanced-glossary { border-top: 1px solid var(--border); padding-top: 12px; }
     .device-channel-row {
       display: grid;
       grid-template-columns: 1.5fr 1fr;
@@ -145,8 +158,10 @@
       font-size: 0.78rem;
       color: var(--muted);
     }
-    .backend-hint.hidden {
-      display: none;
+    @media (max-width: 660px) {
+      .controls-grid, .audio-routing-grid, .device-channel-row, .live-options { grid-template-columns: 1fr; }
+      .settings-head, .settings-tabs, .settings-body, .settings-footer { padding-inline: 12px; }
+      .text-test-row { flex-wrap: wrap; }
     }
 
     label {
@@ -169,7 +184,7 @@
     select, input[type="text"], input[type="password"] {
       width: 100%;
     }
-    select:focus, input:focus {
+    :is(select, input, textarea, button, summary):focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
     }
@@ -218,31 +233,12 @@
       background: linear-gradient(90deg, #22c55e, #38bdf8, #f59e0b);
       transition: width 60ms linear;
     }
-    .mic-options {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      align-items: center;
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    .mic-options label {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      margin: 0;
-      cursor: pointer;
-      color: var(--text);
-      font-weight: 500;
-    }
-    .range-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .mic-bar { margin-top: 12px; }
+    .meter-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .toggle-label { color: var(--text); margin: 0; cursor: pointer; }
+    .range-group input { width: 100%; }
+    .log-empty { text-align: center; color: var(--muted); padding: 24px 8px; }
+    #translationLog:not(:empty) + .log-empty { display: none; }
 
     .text-test-row {
       display: flex;
@@ -258,7 +254,7 @@
     }
     .log-row, .log-header {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
       gap: 10px;
       margin-bottom: 10px;
       overflow-wrap: anywhere;
@@ -303,6 +299,38 @@
       display: none;
     }
     .alert.show { display: block; }
+    .inline-options { display: flex; flex-wrap: wrap; gap: 12px; }
+    .inline-options label { margin: 0; color: var(--text); }
+    fieldset { margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+    legend, .small-note { font-size: 0.82rem; color: var(--muted); }
+    #glossaryYaml {
+      display: block;
+      width: 100%;
+      min-height: 9rem;
+      margin-bottom: 8px;
+      resize: vertical;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+    }
+    .cost-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .cost-table th, .cost-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    .table-wrap { overflow-x: auto; }
+    .live-translations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .live-translations [lang="ru"] { grid-column: 1; grid-row: 1; }
+    .live-translations [lang="en"] { grid-column: 2; grid-row: 1; }
+    .live-translations .audio-slot { grid-column: 1 / -1; }
+    .live-translations .audio-slot:empty { display: none; }
+    @media (max-width: 620px) {
+      .log-row, .log-header { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .live-translations { display: block; }
+      .translation-line + .translation-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+    }
+    .review { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 0.85rem; }
+    .review summary { cursor: pointer; color: var(--accent); }
+    .review ul { margin: 6px 0; padding-left: 20px; }
   </style>
 </head>
 <body>
@@ -310,52 +338,201 @@
     <div class="brand">
       <span>🎙️ LiveSpeechTranslator</span>
     </div>
-    <div class="badges">
-      <span id="wsBadge" class="badge">Verbinde…</span>
-      <span id="stateBadge" class="badge">Bereit</span>
-      <span id="sysBadge" class="badge">Server: lädt…</span>
+    <div class="top-actions">
+      <div class="badges">
+        <span id="wsBadge" class="badge" role="status">Verbinde…</span>
+        <span id="stateBadge" class="badge">Bereit</span>
+      </div>
+      <button id="openSettingsBtn" class="btn-secondary" type="button" aria-haspopup="dialog" disabled>⚙ Einstellungen</button>
     </div>
   </header>
 
   <main>
-    <div id="alertBox" class="alert"></div>
+    <div id="alertBox" class="alert" role="alert"></div>
 
-    <!-- Sprach- & Stimmenkonfiguration -->
-    <section class="card">
-      <div class="controls-grid">
-        <div>
-          <label for="sourceLang">Eingabesprache</label>
-          <input type="text" id="sourceLang" value="Deutsch" readonly />
-        </div>
-        <div>
-          <label for="targetLang">Output-Sprache (Übersetzung &amp; Audio)</label>
-          <select id="targetLang"></select>
-        </div>
-
-        <div>
-          <label for="modelSelect">STT-Modell (Whisper CPU)</label>
-          <select id="modelSelect"></select>
-        </div>
-        <div class="voice-test-group">
-          <div>
-            <label for="voiceSelect">Sprachausgabe-Stimme (TTS)</label>
-            <select id="voiceSelect"></select>
+    <section class="card" aria-labelledby="liveTitle">
+      <h1 id="liveTitle" class="section-title">Live-Übersetzung aus dem Deutschen</h1>
+      <div class="mic-bar">
+        <button id="liveBtn" class="btn-success">▶ Live-Übersetzung starten</button>
+        <div class="meter-wrap">
+          <div class="meter-labels">
+            <span id="micStatusText">Mikrofon inaktiv</span>
+            <span id="vadStateText"></span>
           </div>
-          <button id="testVoiceBtn" class="btn-secondary">🔊 Stimme testen</button>
+          <div class="meter-track" aria-hidden="true"><div id="meterFill" class="meter-fill"></div></div>
         </div>
+        <button id="stopAudioBtn" class="btn-secondary">⏹ Wiedergabe stoppen</button>
+        <button id="clearBtn" class="btn-secondary">Verlauf leeren</button>
       </div>
+      <div class="live-options">
+        <fieldset>
+          <legend>Sprachen im Verlauf</legend>
+          <div class="inline-options">
+            <label><input type="checkbox" id="liveRu" checked /> Russisch</label>
+            <label><input type="checkbox" id="liveEn" checked /> Englisch</label>
+          </div>
+        </fieldset>
+        <div>
+          <label for="targetLang">Sprache zum Vorlesen und Testen</label>
+          <select id="targetLang" aria-describedby="targetHint"></select>
+        </div>
+        <label class="toggle-label"><input type="checkbox" id="ttsEnabled" checked /> Übersetzung vorlesen</label>
+      </div>
+      <p id="targetHint" class="small-note live-hint" role="status"></p>
+    </section>
 
-      <hr class="section-divider" />
+    <section class="card transcripts" tabindex="0" aria-label="Übersetzungsverlauf">
+      <div class="log-header">
+        <span>🗣️ Original</span>
+        <span>🌍 Übersetzung</span>
+      </div>
+      <div id="translationLog"></div>
+      <p class="log-empty">Sobald Sprache erkannt oder ein Text getestet wurde, erscheint das Ergebnis hier.</p>
+    </section>
 
-      <details class="quality-settings" open>
-        <summary>Übersetzung und Erkennungsqualität</summary>
+    <details class="card details-card">
+      <summary>Übersetzung testen</summary>
+      <form id="textTestForm" class="text-test-row">
+        <input type="text" id="textTestInput" aria-label="Deutscher Testtext" placeholder="Deutschen Testtext eingeben …" required />
+        <button type="submit" class="btn-primary">Text testen</button>
+        <input type="file" id="audioFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.webm" hidden />
+        <button id="uploadAudioBtn" class="btn-secondary" type="button">Audiodatei testen</button>
+      </form>
+    </details>
+
+    <details class="card details-card">
+      <summary id="costSummary">Sitzungskosten: —</summary>
+      <div class="badges" aria-label="Latenz">
+        <span id="textLatency" class="badge">Text: aktuell — · Ø —</span>
+        <span id="audioLatency" class="badge">Audio: aktuell — · Ø —</span>
+        <span id="audioLatencyNote" class="small-note" hidden>≈ ohne WebSocket-Transferzeit</span>
+      </div>
+      <p id="sessionInfo" class="small-note">Noch keine Audiositzung.</p>
+      <div class="table-wrap">
+        <table class="cost-table" aria-label="Kosten nach Stufe und Modell">
+          <thead><tr><th>Stufe</th><th>Modell</th><th>USD</th><th>EUR</th><th>Unbekannt</th></tr></thead>
+          <tbody id="costRows"></tbody>
+        </table>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsTitle" aria-describedby="settingsDescription">
+    <div class="settings-head">
+      <h2 id="settingsTitle">Einstellungen</h2>
+      <p id="settingsDescription" class="small-note">Allgemeine Einstellungen werden automatisch auf dem Server gespeichert. API-Schlüssel und YAML-Änderungen separat übernehmen.</p>
+    </div>
+    <div class="settings-tabs" role="tablist" aria-label="Einstellungsbereiche">
+      <button id="audioTab" type="button" role="tab" aria-controls="audioPanel" aria-selected="true" autofocus>Audio</button>
+      <button id="processingTab" type="button" role="tab" aria-controls="processingPanel" aria-selected="false" tabindex="-1">Verarbeitung</button>
+      <button id="accessTab" type="button" role="tab" aria-controls="accessPanel" aria-selected="false" tabindex="-1">Zugangsdaten</button>
+      <button id="glossaryTab" type="button" role="tab" aria-controls="glossaryPanel" aria-selected="false" tabindex="-1">Glossar</button>
+    </div>
+    <div class="settings-body">
+      <div id="settingsAlert" class="alert" role="alert"></div>
+      <section id="audioPanel" class="settings-panel" role="tabpanel" aria-labelledby="audioTab">
+        <h3>Aufnahme und Wiedergabe</h3>
+        <div class="audio-routing-grid">
+          <div class="routing-box">
+            <div>
+              <label for="inputMode">Audioquelle</label>
+              <select id="inputMode">
+                <option value="browser">Browser-Mikrofon</option>
+                <option value="server">Server-Audiogerät</option>
+              </select>
+            </div>
+            <div id="serverInputBox" class="device-channel-row hidden">
+              <div>
+                <label for="serverInputDevice">Eingabegerät</label>
+                <select id="serverInputDevice"></select>
+              </div>
+              <div>
+                <label for="serverInputChannel">Eingabekanal</label>
+                <select id="serverInputChannel"></select>
+              </div>
+            </div>
+          </div>
+          <div class="routing-box">
+            <div>
+              <label for="outputMode">Wiedergabe über</label>
+              <select id="outputMode">
+                <option value="browser">Browser-Lautsprecher</option>
+                <option value="server">Server-Audiogerät</option>
+              </select>
+            </div>
+            <div id="serverOutputBox" class="device-channel-row hidden">
+              <div>
+                <label for="serverOutputDevice">Ausgabegerät</label>
+                <select id="serverOutputDevice"></select>
+              </div>
+              <div>
+                <label for="serverOutputChannel">Ausgabekanal</label>
+                <select id="serverOutputChannel"></select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="serverAudioOptions" class="backend-hint" hidden>
+          <button id="refreshDevicesBtn" class="btn-secondary" type="button">Servergeräte neu erkennen</button>
+          <p id="audioBackendInfo" role="status"></p>
+        </div>
+        <hr class="section-divider" />
         <div class="controls-grid">
           <div>
-            <label for="translationProvider">Übersetzungsdienst</label>
+            <label for="voiceSelect">Stimme für Vorlese- und Testsprache</label>
+            <select id="voiceSelect"></select>
+          </div>
+          <button id="testVoiceBtn" class="btn-secondary" type="button">🔊 Stimme testen</button>
+          <div>
+            <label for="ttsSpeed">Vorlesegeschwindigkeit</label>
+            <select id="ttsSpeed">
+              <option value="0.6">60 %</option>
+              <option value="0.7">70 %</option>
+              <option value="0.8" selected>80 %</option>
+              <option value="0.9">90 %</option>
+              <option value="1">100 % (normal)</option>
+              <option value="1.1">110 %</option>
+              <option value="1.2">120 %</option>
+            </select>
+          </div>
+          <label class="toggle-label"><input type="checkbox" id="echoMute" checked /> Mikrofon während der Wiedergabe pausieren</label>
+          <div class="range-group">
+            <label for="vadThreshold">Mikrofonschwelle: <span id="vadThresholdVal">16</span></label>
+            <input type="range" id="vadThreshold" min="5" max="60" value="16" />
+          </div>
+          <div class="range-group">
+            <label for="silenceMs">Satzprüfung nach Pause: <span id="silenceMsVal">700</span> ms</label>
+            <input type="range" id="silenceMs" min="350" max="2500" step="50" value="700" />
+          </div>
+        </div>
+        <p id="effectiveTuning" class="small-note"></p>
+        <p id="testVoiceStatus" class="small-note" role="status"></p>
+      </section>
+
+      <section id="processingPanel" class="settings-panel" role="tabpanel" aria-labelledby="processingTab" hidden>
+        <h3>Spracherkennung und Übersetzungsdienst</h3>
+        <div class="controls-grid">
+          <div>
+            <label for="liveBackend">Verarbeitung für Live-Audio</label>
+            <select id="liveBackend" aria-describedby="liveBackendHint">
+              <option value="local">Lokal (offline)</option>
+              <option value="cloud">Cloud</option>
+              <option value="configured">Servervorgabe</option>
+            </select>
+          </div>
+          <div>
+            <label for="modelSelect">Lokales Modell für die Spracherkennung (Whisper)</label>
+            <select id="modelSelect"></select>
+          </div>
+        </div>
+        <p id="liveBackendHint" class="small-note"></p>
+        <div class="controls-grid">
+          <div>
+            <label for="translationProvider">Übersetzungsdienst (Cloud und Texttest)</label>
             <select id="translationProvider"></select>
           </div>
           <div id="deeplSettings" hidden>
-            <label for="deeplFormality">Anrede (DeepL, wenn unterstützt)</label>
+            <label for="deeplFormality">Anrede bei DeepL (wenn unterstützt)</label>
             <select id="deeplFormality">
               <option value="default">Standard</option>
               <option value="prefer_more">Eher formell</option>
@@ -366,137 +543,64 @@
             <label for="llmModel">LLM-Modell (leer = Serverstandard)</label>
             <input type="text" id="llmModel" maxlength="150" placeholder="z. B. gpt-4o-mini" />
           </div>
-          <div id="keySettings" class="full-width" hidden>
-            <label for="providerKey">API-Schlüssel</label>
-            <input type="password" id="providerKey" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Hier einfügen und übernehmen" />
-            <div class="key-actions">
-              <label><input type="checkbox" id="rememberKey" /> In diesem Browser merken (nur auf privaten Geräten)</label>
-              <button id="saveKeyBtn" class="btn-secondary" type="button">Schlüssel übernehmen</button>
-              <button id="clearKeyBtn" class="btn-secondary" type="button">Schlüssel entfernen</button>
-            </div>
-            <p id="keyStatus" role="status"></p>
+        </div>
+        <p id="translationContextSettings" hidden>
+          <label for="translationContext">Thema für den Übersetzungsdienst (optional)</label>
+          <input type="text" id="translationContext" maxlength="1000" />
+        </p>
+        <p id="sysBadge" class="small-note">Server: lädt…</p>
+        <button id="goToAccessBtn" type="button" class="btn-secondary">Zu den Zugangsdaten</button>
+      </section>
+
+      <section id="accessPanel" class="settings-panel" role="tabpanel" aria-labelledby="accessTab" hidden>
+        <h3>API-Schlüssel</h3>
+        <p id="accessProvider" class="small-note"></p>
+        <p id="accessHint" class="small-note"></p>
+        <div id="keySettings" hidden>
+          <label for="providerKey">API-Schlüssel für diesen Dienst</label>
+          <input type="password" id="providerKey" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen" aria-describedby="keyStatus" />
+          <div class="key-actions">
+            <label><input type="checkbox" id="rememberKey" /> In diesem Browser merken (nur auf privaten Geräten)</label>
           </div>
-          <div id="translationContextSettings" class="full-width" hidden>
-            <label for="translationContext">Übersetzungskontext (Thema, Namen oder Bibelbuch)</label>
-            <input type="text" id="translationContext" maxlength="1000" />
+          <div class="key-actions">
+            <button id="saveKeyBtn" class="btn-primary" type="button">Schlüssel übernehmen</button>
+            <button id="clearKeyBtn" class="btn-secondary" type="button">Schlüssel entfernen</button>
           </div>
-          <div class="full-width">
-            <label for="sttContext">Whisper-Hinweise für Bibelstellen und Namen (leer = aus)</label>
-            <input type="text" id="sttContext" />
+          <p id="keyStatus" class="small-note" role="status"></p>
+        </div>
+        <button id="goToProcessingBtn" type="button" class="btn-secondary">Übersetzungsdienst ändern</button>
+      </section>
+
+      <section id="glossaryPanel" class="settings-panel" role="tabpanel" aria-labelledby="glossaryTab" hidden>
+        <h3>Glossar für die Spracherkennung</h3>
+        <p id="sttContextHint" class="small-note">Trage wichtige Begriffe für die aktuelle Predigt ein, durch Kommas getrennt. Diese Begriffe haben bei der Erkennung Vorrang vor dem Standardglossar.</p>
+        <div class="controls-grid">
+          <div>
+            <label for="sttContext">Wichtige Namen und Begriffe</label>
+            <input type="text" id="sttContext" placeholder="z. B. Gethsemane, Melchisedek" aria-describedby="sttContextHint" />
+          </div>
+          <div>
+            <label for="bibleBook">Bibelbuch hinzufügen</label>
+            <select id="bibleBook" disabled><option value="">Bibelbuch wählen …</option></select>
           </div>
         </div>
-      </details>
-
-      <hr class="section-divider" />
-
-      <div class="audio-routing-grid">
-        <div class="routing-box">
-          <div class="routing-head">
-            <div>
-              <label for="inputMode">Audio-Input (Mikrofon / Quelle)</label>
-              <select id="inputMode">
-                <option value="browser">Browser-Mikrofon</option>
-                <option value="server">Server-Audiogerät</option>
-              </select>
-            </div>
+        <p id="bibleBookStatus" class="small-note" role="status"></p>
+        <details class="advanced-glossary">
+          <summary>Erweitert: Standardglossar (YAML)</summary>
+          <p class="small-note">Änderungen hier gelten nur für diesen Tab, bis die Seite neu geladen wird. Korrekturregeln lassen sich nur auf dem Server freigeben.</p>
+          <label for="glossaryYaml">Glossar bearbeiten</label>
+          <textarea id="glossaryYaml" maxlength="16384" spellcheck="false" disabled></textarea>
+          <div class="button-row">
+            <button id="applyGlossaryBtn" class="btn-secondary" type="button" disabled>Glossar für diesen Tab übernehmen</button>
+            <span id="glossaryStatus" class="small-note" role="status">Lädt…</span>
           </div>
-          <div id="serverInputBox" class="device-channel-row hidden">
-            <div>
-              <label for="serverInputDevice">Server Input-Gerät</label>
-              <select id="serverInputDevice"></select>
-            </div>
-            <div>
-              <label for="serverInputChannel">Input-Kanal</label>
-              <select id="serverInputChannel"></select>
-            </div>
-          </div>
-        </div>
-
-        <div class="routing-box">
-          <div class="routing-head">
-            <div>
-              <label for="outputMode">Audio-Output (Wiedergabe)</label>
-              <select id="outputMode">
-                <option value="browser">Browser-Lautsprecher</option>
-                <option value="server">Server-Audiogerät</option>
-              </select>
-            </div>
-            <button id="refreshDevicesBtn" class="btn-secondary" title="Server-Audiogeräte neu erkennen">🔄 Geräte</button>
-          </div>
-          <div id="serverOutputBox" class="device-channel-row hidden">
-            <div>
-              <label for="serverOutputDevice">Server Output-Gerät</label>
-              <select id="serverOutputDevice"></select>
-            </div>
-            <div>
-              <label for="serverOutputChannel">Output-Kanal</label>
-              <select id="serverOutputChannel"></select>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div id="audioBackendInfo" class="backend-hint hidden"></div>
-    </section>
-
-    <!-- Mikrofon & Steuerung -->
-    <section class="card">
-      <div class="mic-bar">
-        <button id="liveBtn" class="btn-success">▶ Live-Übersetzung starten</button>
-        <input type="file" id="audioFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.webm" hidden />
-        <button id="uploadAudioBtn" class="btn-secondary">📁 Audio/MP3 testen</button>
-        <div class="meter-wrap">
-          <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--muted);">
-            <span id="micStatusText">Mikrofon inaktiv</span>
-            <span id="vadStateText"></span>
-          </div>
-          <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
-        </div>
-        <button id="stopAudioBtn" class="btn-secondary">⏹ Ausgabe abbrechen</button>
-        <button id="clearBtn" class="btn-secondary">Verlauf leeren</button>
-      </div>
-
-      <div class="mic-options">
-        <label><input type="checkbox" id="ttsEnabled" checked /> Sprachausgabe abspielen</label>
-        <div class="range-group">
-          <label for="ttsSpeed">Ausgabegeschwindigkeit:</label>
-          <select id="ttsSpeed">
-            <option value="0.6">60 %</option>
-            <option value="0.7">70 %</option>
-            <option value="0.8" selected>80 %</option>
-            <option value="0.9">90 %</option>
-            <option value="1">100 % (normal)</option>
-            <option value="1.1">110 %</option>
-            <option value="1.2">120 %</option>
-          </select>
-        </div>
-        <label><input type="checkbox" id="echoMute" checked /> Mikro stumm während Ausgabe</label>
-        <div class="range-group">
-          <span>Empfindlichkeit:</span>
-          <input type="range" id="vadThreshold" min="5" max="60" value="16" />
-          <span id="vadThresholdVal">16</span>
-        </div>
-        <div class="range-group">
-          <span title="Eine Pause startet die Satzprüfung, beendet aber keinen Satz.">Satzprüfung nach Pause (ms):</span>
-          <input type="range" id="silenceMs" min="350" max="2500" step="50" value="700" />
-          <span id="silenceMsVal">700</span>
-        </div>
-      </div>
-
-      <form id="textTestForm" class="text-test-row">
-        <input type="text" id="textTestInput" placeholder="Oder Text direkt zum Testen eingeben (z. B. Hallo, wie geht es dir?)…" />
-        <button type="submit" class="btn-primary">Übersetzen &amp; Vorlesen</button>
-      </form>
-    </section>
-
-    <!-- Live Transkript & Übersetzung -->
-    <section class="card transcripts" tabindex="0" aria-label="Übersetzungsverlauf">
-      <div class="log-header">
-        <span>🗣️ Erkannt (Original)</span>
-        <span>🌍 Übersetzt (Zielsprache)</span>
-      </div>
-      <div id="translationLog"></div>
-    </section>
-  </main>
+        </details>
+      </section>
+    </div>
+    <form method="dialog" class="settings-footer">
+      <button type="submit" class="btn-primary">Fertig</button>
+    </form>
+  </dialog>
 
   <script>
     const SAMPLE_TEST_TEXTS = {
@@ -509,7 +613,31 @@
       stateBadge: document.getElementById("stateBadge"),
       sysBadge: document.getElementById("sysBadge"),
       alertBox: document.getElementById("alertBox"),
+      settingsAlert: document.getElementById("settingsAlert"),
+      settingsDialog: document.getElementById("settingsDialog"),
+      openSettingsBtn: document.getElementById("openSettingsBtn"),
+      accessProvider: document.getElementById("accessProvider"),
+      accessHint: document.getElementById("accessHint"),
+      bibleBook: document.getElementById("bibleBook"),
+      bibleBookStatus: document.getElementById("bibleBookStatus"),
+      testVoiceStatus: document.getElementById("testVoiceStatus"),
+      serverAudioOptions: document.getElementById("serverAudioOptions"),
       targetLang: document.getElementById("targetLang"),
+      targetHint: document.getElementById("targetHint"),
+      liveRu: document.getElementById("liveRu"),
+      liveEn: document.getElementById("liveEn"),
+      liveBackend: document.getElementById("liveBackend"),
+      liveBackendHint: document.getElementById("liveBackendHint"),
+      glossaryYaml: document.getElementById("glossaryYaml"),
+      applyGlossaryBtn: document.getElementById("applyGlossaryBtn"),
+      glossaryStatus: document.getElementById("glossaryStatus"),
+      textLatency: document.getElementById("textLatency"),
+      audioLatency: document.getElementById("audioLatency"),
+      audioLatencyNote: document.getElementById("audioLatencyNote"),
+      costSummary: document.getElementById("costSummary"),
+      sessionInfo: document.getElementById("sessionInfo"),
+      costRows: document.getElementById("costRows"),
+      effectiveTuning: document.getElementById("effectiveTuning"),
       translationProvider: document.getElementById("translationProvider"),
       deeplSettings: document.getElementById("deeplSettings"),
       deeplFormality: document.getElementById("deeplFormality"),
@@ -561,6 +689,13 @@
     let audioDevicesState = { backend: "none", inputs: [], outputs: [], error: null };
     let ws = null;
     let pendingAudioMeta = null;
+    let sessionId = null;
+    let baseMicGain = 1;
+    let effectiveMicGain = 1;
+    let effectiveSilenceMs = 700;
+    let pendingGlossary = null;
+    let acceptedGlossary = null;
+    const latencyStats = { text: { sum: 0, count: 0, approximate: false }, audio: { sum: 0, count: 0, approximate: false } };
     const entryMap = new Map();
     const browserKeys = new Map();
     const maySendBrowserKey = location.protocol === "https:" ||
@@ -569,7 +704,8 @@
 
     // Audio-Wiedergabe-Queue
     const SENTENCE_PAUSE_MS = 250;
-    const audioQueue = [];
+    const audioQueues = { ru: [], en: [] };
+    let audioSequence = 0;
     const activeAudios = new Set();
     let audioQueueEpoch = 0;
     let audioPauseTimer = null;
@@ -592,14 +728,46 @@
     let lastSentenceCheck = 0;
     const SENTENCE_CHECK_INTERVAL = 4000; // Auch ohne Pause prüfen, aber nicht abschneiden.
 
-    function showAlert(msg) {
-      if (!msg) {
-        els.alertBox.classList.remove("show");
-        els.alertBox.textContent = "";
-        return;
+    const settingsTabs = [...els.settingsDialog.querySelectorAll('[role="tab"]')];
+
+    function selectSettingsTab(tab) {
+      for (const button of settingsTabs) {
+        const selected = button === tab;
+        button.setAttribute("aria-selected", String(selected));
+        button.tabIndex = selected ? 0 : -1;
+        document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
       }
-      els.alertBox.textContent = msg;
-      els.alertBox.classList.add("show");
+      els.settingsDialog.querySelector(".settings-body").scrollTop = 0;
+      tab.focus();
+    }
+
+    els.openSettingsBtn.addEventListener("click", () => {
+      els.settingsDialog.showModal();
+      selectSettingsTab(settingsTabs.find((tab) => tab.getAttribute("aria-selected") === "true"));
+    });
+    els.settingsDialog.addEventListener("close", () => {
+      els.providerKey.value = "";
+      els.rememberKey.checked = !!browserKeys.get(els.translationProvider.value)?.remembered;
+    });
+    for (const [index, tab] of settingsTabs.entries()) {
+      tab.addEventListener("click", () => selectSettingsTab(tab));
+      tab.addEventListener("keydown", (event) => {
+        const last = settingsTabs.length - 1;
+        const next = { ArrowLeft: index === 0 ? last : index - 1,
+          ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        selectSettingsTab(settingsTabs[next]);
+      });
+    }
+    document.getElementById("goToAccessBtn").addEventListener("click", () => selectSettingsTab(document.getElementById("accessTab")));
+    document.getElementById("goToProcessingBtn").addEventListener("click", () => selectSettingsTab(document.getElementById("processingTab")));
+
+    function showAlert(msg) {
+      for (const box of [els.alertBox, els.settingsAlert]) {
+        box.textContent = msg || "";
+        box.classList.toggle("show", !!msg);
+      }
     }
 
     function setStateBadge(text, cls = "") {
@@ -609,6 +777,7 @@
 
     async function init() {
       const res = await fetch("/api/config");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       appConfig = await res.json();
 
       for (const l of appConfig.target_languages) {
@@ -630,6 +799,13 @@
 
       const defaults = appConfig.defaults;
       els.targetLang.value = defaults.target_lang;
+      const targets = defaults.live_targets ?? ["ru", "en"];
+      els.liveRu.checked = targets.includes("ru");
+      els.liveEn.checked = targets.includes("en");
+      els.liveBackend.value = defaults.live_backend || "configured";
+      updateLiveBackendHint();
+      baseMicGain = Number(appConfig.mic_gain ?? defaults.mic_gain ?? 1);
+      effectiveMicGain = baseMicGain;
       els.modelSelect.value = defaults.model_size;
       els.sttContext.maxLength = appConfig.max_stt_context_chars;
       els.sttContext.value = defaults.stt_context;
@@ -648,6 +824,9 @@
       els.vadThresholdVal.textContent = els.vadThreshold.value;
       els.silenceMs.value = defaults.silence_ms ?? 700;
       els.silenceMsVal.textContent = els.silenceMs.value;
+      effectiveSilenceMs = Number(els.silenceMs.value);
+      renderEffectiveTuning();
+      updateTargetHint();
 
       populateVoices(defaults.voice_id);
       applyAudioDevices(
@@ -660,7 +839,76 @@
 
       updateHttpsHint();
 
+      els.openSettingsBtn.disabled = false;
       connectWebSocket();
+      loadGlossary();
+    }
+
+    function selectedLiveTargets() {
+      return [["ru", els.liveRu], ["en", els.liveEn]].filter(([, box]) => box.checked).map(([lang]) => lang);
+    }
+
+    function languageName(lang) {
+      return appConfig.target_languages.find(({ code }) => code === lang)?.name || lang.toUpperCase();
+    }
+
+    function updateTargetHint() {
+      const targets = selectedLiveTargets();
+      if (!targets.length) {
+        els.targetHint.textContent = "Keine Übersetzungssprache gewählt: Im Live-Verlauf erscheint nur das Original.";
+      } else if (!els.ttsEnabled.checked) {
+        els.targetHint.textContent = "Nur Text: keine automatische Sprachausgabe.";
+      } else if (targets.includes(els.targetLang.value)) {
+        els.targetHint.textContent = `Live wird nur ${languageName(els.targetLang.value)} vorgelesen.`;
+      } else {
+        els.targetHint.textContent = `Die bevorzugte Sprache ist als Live-Text nicht aktiv. Vorgelesen wird stattdessen ${languageName(targets[0])}.`;
+      }
+    }
+
+    function updateLiveBackendHint() {
+      const mode = els.liveBackend.value;
+      els.liveBackendHint.textContent = mode === "local"
+        ? "Lokale Spracherkennung; Übersetzung nur mit installierten Argos-Sprachpaketen."
+        : mode === "cloud"
+          ? `Der gewählte Cloud-Übersetzungsdienst erhält den Text. ${appConfig.cloud_stt_configured
+            ? "Audio wird zur Erkennung an den konfigurierten Cloud-Dienst gesendet."
+            : "Keine Cloud-Spracherkennung konfiguriert: Audio wird lokal erkannt."}`
+          : "Die bisherige Verarbeitungsweise des Servers bleibt aktiv.";
+    }
+
+    const numberFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 });
+
+    function renderEffectiveTuning() {
+      els.effectiveTuning.textContent = `Wirksam: Satzprüfung nach ${effectiveSilenceMs} ms · Mikrofonverstärkung ×${numberFormat.format(effectiveMicGain)} (Basis ×${numberFormat.format(baseMicGain)})`;
+    }
+
+    function updateGlossaryButton() {
+      els.applyGlossaryBtn.disabled = els.glossaryYaml.disabled || pendingGlossary !== null || ws?.readyState !== WebSocket.OPEN;
+    }
+
+    async function loadGlossary() {
+      try {
+        const res = await fetch("/api/glossary");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { yaml, bible_books = [] } = await res.json();
+        els.glossaryYaml.value = yaml;
+        for (const book of new Set(bible_books)) els.bibleBook.add(new Option(book, book));
+        els.bibleBook.disabled = !bible_books.length;
+        els.glossaryStatus.textContent = "Standardglossar geladen.";
+      } catch (err) {
+        els.glossaryStatus.textContent = `Server-Glossar konnte nicht geladen werden: ${err.message}`;
+      } finally {
+        els.glossaryYaml.disabled = false;
+        updateGlossaryButton();
+      }
+    }
+
+    function sendGlossary(yaml) {
+      if (ws?.readyState !== WebSocket.OPEN || pendingGlossary !== null) return;
+      pendingGlossary = yaml;
+      ws.send(JSON.stringify({ type: "glossary", yaml }));
+      els.glossaryStatus.textContent = "Warte auf Bestätigung…";
+      updateGlossaryButton();
     }
 
     function updateHttpsHint() {
@@ -776,7 +1024,7 @@
       const outServer = els.outputMode.value === "server";
       els.serverInputBox.classList.toggle("hidden", !inServer);
       els.serverOutputBox.classList.toggle("hidden", !outServer);
-      els.audioBackendInfo.classList.toggle("hidden", !inServer && !outServer);
+      els.serverAudioOptions.hidden = !inServer && !outServer;
       updateHttpsHint();
     }
 
@@ -815,12 +1063,16 @@
 
     function updateTranslationSettings() {
       const provider = els.translationProvider.value;
-      const usesKey = provider !== "google";
+      const usesKey = provider === "deepl" || provider === "llm";
       const saved = browserKeys.get(provider);
       els.deeplSettings.hidden = provider !== "deepl";
       els.llmSettings.hidden = provider !== "llm";
       els.keySettings.hidden = !usesKey;
       els.translationContextSettings.hidden = !usesKey;
+      els.accessProvider.textContent = `Gewählter Übersetzungsdienst: ${appConfig.translation_providers[provider]}`;
+      els.accessHint.textContent = usesKey ? "Ohne Browser-Schlüssel verwendet der Dienst den Server-Schlüssel, falls eingerichtet."
+        : provider === "openrouter" ? "OpenRouter verwendet den Schlüssel vom Server (OPENROUTER_API_KEY)."
+        : "Für diesen Dienst ist kein API-Schlüssel nötig.";
       els.providerKey.value = "";
       els.rememberKey.checked = !!saved?.remembered;
       els.providerKey.disabled = els.rememberKey.disabled = els.saveKeyBtn.disabled = !maySendBrowserKey;
@@ -835,7 +1087,7 @@
     function translationSettings() {
       const provider = els.translationProvider.value;
       const options = { provider };
-      if (provider === "google") return options;
+      if (provider === "google" || provider === "openrouter") return options;
       options.context = els.translationContext.value;
       if (provider === "deepl") options.deepl_formality = els.deeplFormality.value;
       if (provider === "llm") options.llm_model = els.llmModel.value;
@@ -849,6 +1101,8 @@
       ws.send(JSON.stringify({
         type: "config",
         target_lang: els.targetLang.value,
+        live_targets: selectedLiveTargets(),
+        live_backend: els.liveBackend.value,
         voice_id: els.voiceSelect.value,
         model_size: els.modelSelect.value,
         stt_context: els.sttContext.value,
@@ -876,16 +1130,25 @@
         els.wsBadge.textContent = "Verbunden";
         els.wsBadge.className = "badge ok";
         sendConfig();
+        if (acceptedGlossary !== null) sendGlossary(acceptedGlossary);
+        updateGlossaryButton();
         if (liveActive) {
           if (activeInputMode === "server") {
             ws.send(JSON.stringify({ type: "server_audio_start" }));
           } else {
+            resetBrowserCapture();
             sendAudioEvent("audio_start");
           }
         }
       };
 
       ws.onclose = () => {
+        pendingAudioMeta = null;
+        if (pendingGlossary !== null) {
+          pendingGlossary = null;
+          els.glossaryStatus.textContent = "Verbindung getrennt; die letzte Änderung wurde nicht bestätigt.";
+        }
+        updateGlossaryButton();
         els.wsBadge.textContent = "Getrennt – verbinde neu…";
         els.wsBadge.className = "badge err";
         setTimeout(connectWebSocket, 1500);
@@ -907,8 +1170,134 @@
       els.translationLog.prepend(row);
     }
 
+    function recordLatency(kind, ms, approximate = false) {
+      if (!Object.hasOwn(latencyStats, kind) || !Number.isFinite(ms) || ms < 0) return;
+      const stats = latencyStats[kind];
+      stats.sum += ms;
+      stats.count++;
+      stats.approximate ||= approximate;
+      renderLatency(kind, ms, approximate);
+    }
+
+    function renderLatency(kind, current = null, approximate = false) {
+      const stats = latencyStats[kind];
+      const label = kind === "text" ? "Text" : "Audio";
+      const formatMs = (ms, approx) => `${approx ? "≈ " : ""}${Math.round(ms)} ms`;
+      const badge = els[`${kind}Latency`];
+      badge.textContent = `${label}: aktuell ${current === null ? "—" : formatMs(current, approximate)} · Ø ${stats.count ? formatMs(stats.sum / stats.count, stats.approximate) : "—"}`;
+      badge.title = stats.approximate ? "≈ Näherung bei gemischter Browser-/Server-Audioführung (ohne WebSocket-Transferzeit)." : "";
+      if (kind === "audio") els.audioLatencyNote.hidden = !stats.approximate;
+    }
+
+    function recordCaptureLatency(kind, captureMs) {
+      if (Number.isFinite(captureMs)) recordLatency(kind, Math.max(0, performance.now() - captureMs));
+    }
+
+    const costFormatter = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+    const stageNames = { stt: "STT", "mt-ru": "Übersetzung RU", "mt-en": "Übersetzung EN", tts: "TTS", agent: "Prüfassistent" };
+    function money(value, currency) {
+      if (value == null || !Number.isFinite(Number(value))) return "—";
+      const amount = Number(value);
+      if (amount > 0 && amount < 1e-8) return `< ${costFormatter.format(1e-8)} ${currency}`;
+      return `${costFormatter.format(amount)} ${currency}`;
+    }
+
+    function renderSessionInfo(rate) {
+      els.sessionInfo.textContent = `Sitzung ${sessionId} · Kurs: 1 USD = ${money(rate, "EUR")}`;
+    }
+
+    function renderCosts(msg) {
+      const unknown = msg.rows.reduce((sum, row) => sum + Number(row.unknown || 0), 0);
+      els.costSummary.textContent = `Sitzungskosten: ${money(msg.usd, "USD")} / ${money(msg.eur, "EUR")}${unknown ? ` · ${unknown} ohne Preisangabe` : ""}`;
+      renderSessionInfo(msg.usd_to_eur);
+      els.costRows.replaceChildren(...msg.rows.map((row) => {
+        const tr = document.createElement("tr");
+        for (const value of [stageNames[row.stage] || row.stage, row.model, money(row.usd, "USD"), money(row.eur, "EUR"), row.unknown ?? 0]) {
+          tr.insertCell().textContent = value ?? "—";
+        }
+        return tr;
+      }));
+    }
+
+    function handleSessionStart(msg) {
+      sessionId = msg.session_id;
+      effectiveMicGain = Number(msg.mic_gain ?? baseMicGain);
+      effectiveSilenceMs = Number(msg.vad_silence_ms ?? els.silenceMs.value);
+      renderEffectiveTuning();
+      for (const kind of Object.keys(latencyStats)) {
+        latencyStats[kind] = { sum: 0, count: 0, approximate: false };
+        renderLatency(kind);
+      }
+      renderCosts({ ...msg, usd: 0, eur: 0, rows: [] });
+    }
+
+    const reviewFields = { transcript: "Transkript", mic_gain: "Mikrofonverstärkung", vad_silence_ms: "Satzprüfung nach Pause" };
+    const reviewActions = { applied: "Für folgende Aufnahmen angewendet", annotation: "Korrekturhinweis", suggestion: "Vorschlag" };
+    function handleAgentReview(msg) {
+      for (const change of msg.changes) {
+        if (change.action !== "applied" || !Number.isFinite(Number(change.new))) continue;
+        const value = Number(change.new);
+        if (change.field === "mic_gain" && value >= 0.1 && value <= 10) effectiveMicGain = value;
+        if (change.field === "vad_silence_ms" && value >= 350 && value <= 2500) effectiveSilenceMs = value;
+      }
+      renderEffectiveTuning();
+      const rec = entryMap.get(msg.chunk_id);
+      if (!rec) return;
+      const review = document.createElement("details");
+      review.className = "review";
+      review.open = msg.changes.length > 0;
+      const summary = document.createElement("summary");
+      summary.textContent = `Prüfhinweis · ${msg.actor}`;
+      review.append(summary);
+      if (msg.reasons.length) {
+        const reasons = document.createElement("div");
+        reasons.textContent = msg.reasons.join(" · ");
+        review.append(reasons);
+      }
+      if (msg.changes.length) {
+        const changes = document.createElement("ul");
+        for (const change of msg.changes) {
+          const li = document.createElement("li");
+          const unit = change.field === "vad_silence_ms" ? " ms" : "";
+          li.textContent = `${reviewActions[change.action] || change.action}: ${reviewFields[change.field] || change.field} „${change.old}${unit}“ → „${change.new}${unit}“${change.reason ? ` – ${change.reason}` : ""}`;
+          changes.append(li);
+        }
+        review.append(changes);
+      }
+      const correction = msg.changes.find((change) => change.field === "transcript" && change.action === "annotation");
+      if (correction && Number.isInteger(correction.start) && Number.isInteger(correction.end)) {
+        const chars = Array.from(rec.sourceText);
+        if (chars.slice(correction.start, correction.end).join("") === correction.old) {
+          const corrected = document.createElement("div");
+          corrected.lang = "de";
+          corrected.textContent = `Glossar-korrigiert: ${chars.slice(0, correction.start).join("")}${correction.new}${chars.slice(correction.end).join("")}`;
+          review.append(corrected);
+        }
+      }
+      rec.sourceEl.append(review);
+    }
+
     function handleJsonMessage(msg) {
-      if (msg.type === "status") {
+      if (msg.type === "session_start") {
+        handleSessionStart(msg);
+      } else if (msg.session_id && msg.session_id !== sessionId) {
+        return;
+      } else if (msg.type === "config_ack") {
+        if (Number.isFinite(msg.mic_gain)) effectiveMicGain = msg.mic_gain;
+        if (Number.isFinite(msg.vad_silence_ms)) effectiveSilenceMs = msg.vad_silence_ms;
+        renderEffectiveTuning();
+      } else if (msg.type === "session_costs") {
+        renderCosts(msg);
+      } else if (msg.type === "output_latency") {
+        recordLatency(msg.kind, msg.ms, msg.approximate === true);
+      } else if (msg.type === "agent_review") {
+        handleAgentReview(msg);
+      } else if (msg.type === "glossary_ack") {
+        if (pendingGlossary !== null && msg.ok !== false) acceptedGlossary = pendingGlossary;
+        pendingGlossary = null;
+        els.glossaryStatus.textContent = msg.ok === false ? (msg.message || "Glossar nicht übernommen.") : "Glossar für diese Verbindung übernommen.";
+        updateGlossaryButton();
+      } else if (msg.type === "status") {
         const labels = {
           stt: "Erkenne Sprache…",
           translate: "Übersetze…",
@@ -918,6 +1307,12 @@
         };
         setStateBadge(labels[msg.state] || msg.state, msg.state === "idle" ? "" : "live");
       } else if (msg.type === "error") {
+        if (pendingGlossary !== null && msg.message?.startsWith("Ungültiges Glossar")) {
+          pendingGlossary = null;
+          els.glossaryStatus.textContent = msg.message;
+          updateGlossaryButton();
+          return;
+        }
         setStateBadge("Fehler", "err");
         showAlert(msg.message);
       } else if (msg.type === "transcript") {
@@ -925,25 +1320,33 @@
         el.className = "entry";
         el.innerHTML = `<div>${escapeHtml(msg.text)}</div>
           <div class="entry-meta">
-            <span>Erkannt: ${(msg.detected_lang || "?").toUpperCase()}</span>
-            <span>STT: ${msg.stt_ms} ms</span>
+            <span>Erkannt: ${escapeHtml((msg.detected_lang || "?").toUpperCase())}</span>
+            <span>STT: ${escapeHtml(msg.stt_ms)} ms</span>
           </div>`;
         const targetEl = document.createElement("div");
-        targetEl.className = "entry";
+        targetEl.className = "entry live-translations";
+        const audioSlot = document.createElement("div");
+        audioSlot.className = "audio-slot";
+        targetEl.append(audioSlot);
         prependLogPair(el, targetEl);
-        entryMap.set(msg.id, { stt_ms: msg.stt_ms, targetEl });
+        entryMap.set(msg.id, { sourceEl: el, sourceText: msg.text, targetEl, audioSlot });
+        recordCaptureLatency("text", msg.client_capture_ms);
       } else if (msg.type === "translation") {
         const prev = entryMap.get(msg.id);
         if (!prev) return;
-        prev.translate_ms = msg.translate_ms;
-        prev.provider = appConfig.translation_providers[msg.provider] || "Übersetzung";
-        prev.targetEl.innerHTML = `<div>${escapeHtml(msg.text)}</div>
-          <div class="entry-meta">
-            <span>STT ${prev.stt_ms || 0}ms · ${escapeHtml(prev.provider)} ${msg.translate_ms}ms</span>
-            <span class="audio-slot"></span>
+        const provider = appConfig.translation_providers[msg.provider] || (msg.provider === "argos" ? "Argos (offline)" : "Übersetzung");
+        const label = msg.target_lang ? `${languageName(msg.target_lang)} · ` : "";
+        const line = document.createElement("div");
+        line.className = "translation-line";
+        line.lang = msg.target_lang || "";
+        line.innerHTML = `<div>${escapeHtml(msg.text)}</div>
+          <div class="entry-meta" lang="de">
+            <span>${escapeHtml(label)}${escapeHtml(provider)} · ${escapeHtml(msg.translate_ms)} ms</span>
           </div>`;
+        prev.targetEl.insertBefore(line, prev.audioSlot);
+        recordCaptureLatency("text", msg.client_capture_ms);
       } else if (msg.type === "audio_meta") {
-        pendingAudioMeta = msg;
+        pendingAudioMeta = { ...msg, receivedMs: performance.now() };
       } else if (msg.type === "server_mic_level") {
         if (liveActive && activeInputMode === "server") {
           els.meterFill.style.width = (msg.pct || 0) + "%";
@@ -966,7 +1369,7 @@
       return btoa(binary);
     }
 
-    async function replayAudio(url, wavBytesUint8) {
+    async function replayAudio(url, wavBytesUint8, lang = els.targetLang.value) {
       if (els.outputMode.value === "server") {
         try {
           const res = await fetch("/api/server-play", {
@@ -974,6 +1377,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               audio_wav_base64: bytesToBase64(wavBytesUint8),
+              target_lang: lang,
               output_device: els.serverOutputDevice.value || null,
               output_channel: Number(els.serverOutputChannel.value || 0),
               tts_speed: Number(els.ttsSpeed.value || 1.0),
@@ -991,33 +1395,30 @@
     function handleBinaryAudio(arrayBuffer) {
       const meta = pendingAudioMeta;
       pendingAudioMeta = null;
+      if (!meta) return;
       const wavBytes = new Uint8Array(arrayBuffer);
       const blob = new Blob([wavBytes], { type: "audio/wav" });
       const url = URL.createObjectURL(blob);
 
-      if (meta && entryMap.has(meta.id)) {
-        const rec = entryMap.get(meta.id);
-        const slot = rec.targetEl.querySelector(".audio-slot");
-        const metaLine = rec.targetEl.querySelector(".entry-meta span");
-        if (metaLine) {
-          metaLine.textContent = `STT ${rec.stt_ms || 0}ms · ${rec.provider || "Übersetzung"} ${rec.translate_ms || 0}ms · TTS ${meta.tts_ms}ms (Σ ${(meta.total_ms / 1000).toFixed(2)}s)`;
-        }
-        if (slot) {
-          const btn = document.createElement("button");
-          btn.className = "btn-secondary mini-btn";
-          btn.textContent = "▶ Replay";
-          btn.onclick = () => replayAudio(url, wavBytes);
-          slot.appendChild(btn);
-        }
+      const lang = meta.target_lang || els.targetLang.value;
+      const rec = entryMap.get(meta.id);
+      if (rec) {
+        const btn = document.createElement("button");
+        btn.className = "btn-secondary mini-btn";
+        btn.textContent = `▶ ${languageName(lang)} erneut abspielen`;
+        btn.title = `TTS: ${meta.tts_ms} ms`;
+        btn.onclick = () => replayAudio(url, wavBytes, lang);
+        rec.audioSlot.appendChild(btn);
       }
 
-      if (els.ttsEnabled.checked && (!meta || meta.played_on !== "server") && els.outputMode.value === "browser") {
-        enqueueAudio(url);
+      if (els.ttsEnabled.checked && meta.played_on !== "server" && els.outputMode.value === "browser") {
+        enqueueAudio(url, lang, meta);
       }
     }
 
-    function enqueueAudio(url) {
-      audioQueue.push(url);
+    function enqueueAudio(url, targetLang = els.targetLang.value, timing = null) {
+      const lang = Object.hasOwn(audioQueues, targetLang) ? targetLang : "ru";
+      audioQueues[lang].push({ url, timing, sessionId, sequence: ++audioSequence });
       if (!isPlayingAudio) drainAudioQueue();
     }
 
@@ -1042,11 +1443,16 @@
       }
     }
 
+    function nextQueuedAudio() {
+      return Object.values(audioQueues).map((queue) => queue[0]).filter(Boolean)
+        .sort((a, b) => a.sequence - b.sequence)[0];
+    }
+
     async function drainAudioQueue() {
       const epoch = audioQueueEpoch;
       isPlayingAudio = true;
       sendPlaybackState(true);
-      while (audioQueue.length > 0 && epoch === audioQueueEpoch) {
+      while (nextQueuedAudio() && epoch === audioQueueEpoch) {
         const pauseMs = nextAudioStart - performance.now();
         if (pauseMs > 0) {
           await new Promise((resolve) => {
@@ -1058,10 +1464,13 @@
             }, Math.ceil(pauseMs));
           });
         }
-        if (epoch !== audioQueueEpoch || audioQueue.length === 0) break;
-        const url = audioQueue.shift();
+        const next = nextQueuedAudio();
+        if (epoch !== audioQueueEpoch || !next) break;
+        for (const queue of Object.values(audioQueues)) {
+          if (queue[0] === next) queue.shift();
+        }
         await new Promise((resolve) => {
-          const audio = createOutputAudio(url);
+          const audio = createOutputAudio(next.url);
           let done = false;
           const finish = (updateNext) => {
             if (done) return;
@@ -1074,16 +1483,27 @@
           activeAudios.add(audio);
           audio.onended = () => finish(true);
           audio.onerror = () => finish(false);
+          audio.addEventListener("playing", () => {
+            const timing = next.timing;
+            if (!timing || next.sessionId !== sessionId || done) return;
+            if (Number.isFinite(timing.client_capture_ms)) {
+              recordCaptureLatency("audio", timing.client_capture_ms);
+            } else if (Number.isFinite(timing.capture_to_audio_send_ms)) {
+              recordLatency("audio", timing.capture_to_audio_send_ms + performance.now() - timing.receivedMs, true);
+            }
+          }, { once: true });
           audio.play().catch(() => finish(false));
         });
       }
-      isPlayingAudio = false;
-      sendPlaybackState(false);
+      if (epoch === audioQueueEpoch) {
+        isPlayingAudio = false;
+        sendPlaybackState(false);
+      }
     }
 
     async function stopAllAudioPlayback() {
       audioQueueEpoch++;
-      audioQueue.length = 0;
+      for (const queue of Object.values(audioQueues)) queue.length = 0;
       nextAudioStart = 0;
       if (audioPauseTimer) {
         clearTimeout(audioPauseTimer);
@@ -1160,7 +1580,10 @@
 
     function sendPcmChunks(chunks) {
       if (!chunks.length || !ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(mergeInt16Chunks(chunks).buffer);
+      const pcm = mergeInt16Chunks(chunks.map((frame) => frame.pcm));
+      const client_capture_ms = chunks[0].captureMs;
+      ws.send(JSON.stringify({ type: "audio_clock", client_capture_ms, age_ms: performance.now() - client_capture_ms }));
+      ws.send(pcm.buffer);
     }
 
     function sendAudioEvent(type, atPause = false) {
@@ -1186,7 +1609,7 @@
             channelCount: 1,
             echoCancellation: true,
             noiseSuppression: true,
-            autoGainControl: true,
+            autoGainControl: false,
           },
         });
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1194,9 +1617,14 @@
         processorNode = audioCtx.createScriptProcessor(2048, 1, 1);
 
         processorNode.onaudioprocess = (e) => {
-          if (!liveActive || activeInputMode !== "browser") return;
+          if (!liveActive || activeInputMode !== "browser" || ws?.readyState !== WebSocket.OPEN) return;
 
-          const input = e.inputBuffer.getChannelData(0);
+          const now = performance.now();
+          const inputRate = e.inputBuffer.sampleRate;
+          const raw = e.inputBuffer.getChannelData(0);
+          // Der Callback folgt dem Eingabeblock; dessen erstes Sample liegt eine Blockdauer zurück.
+          const captureMs = Math.max(0, now - raw.length / inputRate * 1000);
+          const input = effectiveMicGain === 1 ? raw : raw.map((sample) => sample * effectiveMicGain);
           let sum = 0;
           for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
           const rms = Math.sqrt(sum / input.length);
@@ -1208,12 +1636,11 @@
             return;
           }
 
-          const pcm16 = downsampleTo16kInt16(input, audioCtx.sampleRate);
+          const frame = { pcm: downsampleTo16kInt16(input, inputRate), captureMs };
 
           // Auto-VAD im Live-Modus
           const threshold = Number(els.vadThreshold.value) / 1000.0;
-          const silenceLimit = Number(els.silenceMs.value);
-          const now = performance.now();
+          const silenceLimit = effectiveSilenceMs;
 
           if (rms >= threshold) {
             if (!isSpeaking) {
@@ -1221,7 +1648,7 @@
               lastSentenceCheck = now;
               speechChunks = [...preRollFrames];
             }
-            speechChunks.push(pcm16);
+            speechChunks.push(frame);
             lastVoiceTime = now;
             els.vadStateText.textContent = "Sprache erkannt…";
 
@@ -1229,11 +1656,11 @@
               checkLiveSentences(now, false);
             }
           } else {
-            preRollFrames.push(pcm16);
+            preRollFrames.push(frame);
             if (preRollFrames.length > PRE_ROLL_MAX) preRollFrames.shift();
 
             if (isSpeaking) {
-              speechChunks.push(pcm16);
+              speechChunks.push(frame);
               if (now - lastVoiceTime >= silenceLimit) {
                 isSpeaking = false;
                 els.vadStateText.textContent = "Satzende wird geprüft…";
@@ -1258,6 +1685,15 @@
         showAlert("Mikrofon konnte nicht gestartet werden: " + err.message);
         return false;
       }
+    }
+
+    function resetBrowserCapture() {
+      isSpeaking = false;
+      speechChunks = [];
+      preRollFrames = [];
+      effectiveMicGain = baseMicGain;
+      effectiveSilenceMs = Number(els.silenceMs.value);
+      renderEffectiveTuning();
     }
 
     function resetLiveUi() {
@@ -1311,11 +1747,13 @@
 
         const ok = await ensureMicStarted();
         if (!ok || liveActive) return;
+        if (ws?.readyState !== WebSocket.OPEN) {
+          showAlert("WebSocket ist nicht verbunden.");
+          return;
+        }
         activeInputMode = "browser";
+        resetBrowserCapture();
         liveActive = true;
-        isSpeaking = false;
-        speechChunks = [];
-        preRollFrames = [];
         sendConfig();
         sendAudioEvent("audio_start");
         els.liveBtn.textContent = "⏹ Live-Übersetzung stoppen";
@@ -1353,9 +1791,25 @@
       updateTranslationSettings();
       sendConfig();
     });
-    for (const field of [els.sttContext, els.translationContext, els.deeplFormality, els.llmModel]) {
+    for (const field of [els.translationContext, els.deeplFormality, els.llmModel]) {
       field.addEventListener("change", sendConfig);
     }
+    els.sttContext.addEventListener("input", () => { els.bibleBookStatus.textContent = ""; });
+    els.sttContext.addEventListener("change", sendConfig);
+    els.bibleBook.addEventListener("change", () => {
+      const book = els.bibleBook.value;
+      els.bibleBook.value = "";
+      if (!book) return;
+      const terms = els.sttContext.value.split(",").map((term) => term.trim()).filter(Boolean);
+      const updated = [book, ...terms.filter((term) => term.toLowerCase() !== book.toLowerCase())].join(", ");
+      if (updated.length > els.sttContext.maxLength) {
+        els.bibleBookStatus.textContent = "Bitte kürze zuerst die Liste der wichtigen Begriffe.";
+        return;
+      }
+      els.sttContext.value = updated;
+      els.bibleBookStatus.textContent = `${book} steht jetzt an erster Stelle.`;
+      sendConfig();
+    });
 
     function saveBrowserKey() {
       if (!maySendBrowserKey) return;
@@ -1403,11 +1857,27 @@
 
     els.targetLang.addEventListener("change", () => {
       populateVoices();
+      updateTargetHint();
       sendConfig();
     });
+    for (const box of [els.liveRu, els.liveEn]) {
+      box.addEventListener("change", () => {
+        updateTargetHint();
+        sendConfig();
+      });
+    }
+    els.liveBackend.addEventListener("change", () => {
+      updateLiveBackendHint();
+      sendConfig();
+    });
+    els.applyGlossaryBtn.addEventListener("click", () => sendGlossary(els.glossaryYaml.value));
     els.voiceSelect.addEventListener("change", sendConfig);
     els.modelSelect.addEventListener("change", sendConfig);
-    els.ttsEnabled.addEventListener("change", sendConfig);
+    els.ttsEnabled.addEventListener("change", () => {
+      updateTargetHint();
+      if (!els.ttsEnabled.checked) stopAllAudioPlayback();
+      sendConfig();
+    });
     els.ttsSpeed.addEventListener("change", sendConfig);
     els.echoMute.addEventListener("change", sendConfig);
 
@@ -1431,6 +1901,8 @@
       const text = SAMPLE_TEST_TEXTS[lang] || "Test.";
       const outMode = els.outputMode.value;
       els.testVoiceBtn.disabled = true;
+      showAlert("");
+      els.testVoiceStatus.textContent = "Stimmprobe wird vorbereitet …";
       setStateBadge("Lade/Synthetisiere Stimme…", "live");
       try {
         const res = await fetch("/api/tts-test", {
@@ -1450,10 +1922,12 @@
         if (outMode !== "server") {
           const blob = await res.blob();
           const url = URL.createObjectURL(blob);
-          enqueueAudio(url);
+          enqueueAudio(url, lang);
         }
+        els.testVoiceStatus.textContent = "Stimmprobe wurde an die Wiedergabe übergeben.";
         setStateBadge("Bereit");
       } catch (err) {
+        els.testVoiceStatus.textContent = "";
         showAlert("Stimmtest fehlgeschlagen: " + err.message);
         setStateBadge("Fehler", "err");
       } finally {
@@ -1512,9 +1986,10 @@
           btn.onclick = () => replayAudio(url, bytes);
           dstEl.querySelector(".audio-slot").appendChild(btn);
           if (data.played_on !== "server" && outMode === "browser") {
-            enqueueAudio(url);
+            enqueueAudio(url, els.targetLang.value);
           }
         }
+        if (data.tts_error) showAlert("TTS-Fehler: " + data.tts_error);
         els.textTestInput.value = "";
         setStateBadge("Bereit");
       } catch (err) {
@@ -1585,12 +2060,16 @@
     });
 
     function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, (c) => ({
+      return String(str ?? "—").replace(/[&<>"']/g, (c) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[c]));
     }
 
-    init();
+    init().catch((err) => {
+      els.wsBadge.textContent = "Nicht verbunden";
+      els.wsBadge.className = "badge err";
+      showAlert(`Einstellungen konnten nicht geladen werden. Bitte lade die Seite neu. (${err.message})`);
+    });
   </script>
 </body>
 </html>

@@ -2,6 +2,7 @@
 
 import re
 from bisect import bisect_left
+from collections.abc import Iterator
 
 _OPENING_CHARS = '''„“‚‘"'«»([{'''
 _CLOSING_CHARS = '''»”’“‘"')]）】」』'''
@@ -60,9 +61,19 @@ def completed_sentences(
         length += len(word)
         word_ends.append(length)
 
-    text = "".join(parts)
+    return [(sentence, words[bisect_left(word_ends, end)][1])
+            for sentence, end in _completed_spans("".join(parts), allow_final=allow_final)]
+
+
+def split_final_text(text: str) -> list[str]:
+    """Teilt finalisierten Text; ein nicht punktierter Schluss zählt als finaler Satz."""
+    spans = list(_completed_spans(text, allow_final=True))
+    tail = text[spans[-1][1] if spans else 0:].strip()
+    return [sentence for sentence, _ in spans] + ([tail] if any(c.isalnum() for c in tail) else [])
+
+
+def _completed_spans(text: str, *, allow_final: bool) -> Iterator[tuple[str, int]]:
     text_end = len(text.rstrip())
-    sentences = []
     start = 0
     for match in _END.finditer(text):
         end = match.end()
@@ -74,7 +85,5 @@ def completed_sentences(
             continue
         if not any(c.isalnum() for c in sentence):
             continue
-        word_index = bisect_left(word_ends, end)
-        sentences.append((sentence, words[word_index][1]))
+        yield sentence, end
         start = end
-    return sentences

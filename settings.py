@@ -9,13 +9,15 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from languages import (
-    DEFAULT_WHISPER_MODEL,
     SOURCE_LANGUAGE,
     WHISPER_MODEL_IDS,
     TargetLanguage,
 )
+from pipeline_config import load_pipeline_config
 from stt import MAX_STT_CONTEXT_CHARS, STT_CONTEXT_DEFAULT
 from translate import TranslationOptions
+
+pipeline_config = load_pipeline_config()
 
 
 class AppSettings(BaseModel):
@@ -25,8 +27,10 @@ class AppSettings(BaseModel):
 
     source_lang: Literal["de"] = SOURCE_LANGUAGE
     target_lang: TargetLanguage = "ru"
+    live_targets: tuple[TargetLanguage, ...] | None = None
+    live_backend: Literal["configured", "local", "cloud"] = "configured"
     voice_id: str | None = None
-    model_size: str = DEFAULT_WHISPER_MODEL
+    model_size: str = pipeline_config.stt.local.model
     stt_context: str = Field(default=STT_CONTEXT_DEFAULT, max_length=MAX_STT_CONTEXT_CHARS)
     translation: TranslationOptions = Field(default_factory=TranslationOptions)
     tts_enabled: bool = True
@@ -39,7 +43,7 @@ class AppSettings(BaseModel):
     tts_speed: float = Field(default=0.8, ge=0.6, le=1.2)
     echo_mute: bool = True
     vad_threshold: int = Field(default=16, ge=5, le=60)
-    silence_ms: int = Field(default=700, ge=350, le=2500)
+    silence_ms: int = Field(default=pipeline_config.vad_silence_ms, ge=350, le=2500)
 
     @field_validator("model_size")
     @classmethod

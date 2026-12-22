@@ -65,6 +65,20 @@ class TranslationApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(translate.call_args.kwargs["options"].api_key.get_secret_value(), KEY)
         self.assertNotIn(KEY.encode(), body)
 
+    async def test_tts_failure_does_not_hide_translated_text(self):
+        with (
+            patch("main.translate_text", return_value="Translation remains visible"),
+            patch("main.synthesize_wav", side_effect=RuntimeError("no voice")),
+        ):
+            status, body = await http_request("/api/translate-text", {
+                "text": "Hallo", "target_lang": "en", "tts_enabled": True,
+            })
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(data["translated_text"], "Translation remains visible")
+        self.assertEqual(data["tts_error"], "no voice")
+        self.assertIsNone(data["audio_wav_base64"])
+
     async def test_http_allows_loopback_but_rejects_remote_keys(self):
         payload = {"text": "Hallo", "translation": {"provider": "llm", "api_key": KEY}, "tts_enabled": False}
         with patch("main.translate_text", return_value="Привет") as translate:
@@ -115,9 +129,9 @@ class TranslationApiTests(unittest.IsolatedAsyncioTestCase):
         ws = FakeWebSocket([
             control("config", target_lang="en", tts_enabled=False, stt_context="Psalmen",
                     translation={"provider": "llm", "api_key": KEY}),
-            control("audio_start"), audio(b"pcm"), control("audio_end"),
+            control("audio_start"), audio(b"\x00\x00" * 32000), control("audio_end"),
             control("config", translation={"provider": "llm"}),
-            control("audio_start"), audio(b"pcm"), control("audio_end"),
+            control("audio_start"), audio(b"\x00\x00" * 32000), control("audio_end"),
         ])
         ws.url = URL("wss://translator.test/ws/translate")
         with patch("main.transcribe_pcm16", return_value=([
